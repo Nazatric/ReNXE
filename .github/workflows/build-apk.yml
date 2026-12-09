@@ -49,8 +49,20 @@ jobs:
         shell: bash
         run: |
           ./gradlew :core:test 2>&1 | tee build-core.log || {
-            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed" build-core.log | head -80
-              echo "--- log tail ---"; tail -n 40 build-core.log; } | tr '\n' '|' | sed 's/^/::error::/'
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-core.log | grep "^e: "
+               grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-core.log | grep -v "^e: "; } \
+              | sed -e 's|file:///home/runner/work/ReNXE/ReNXE/app/src/main/kotlin/io/github/kalasyan/recompa/||g' -e 's|file:///home/runner/work/ReNXE/ReNXE/||g' \
+              | head -180 > nxe-errors.txt
+            if [ -s nxe-errors.txt ]; then
+              split -l 30 -d -a 1 nxe-errors.txt nxe-chunk-
+              for f in nxe-chunk-*; do
+                printf '::error::%s\n' "$(tr '\n' '|' < "$f")"
+                rm -f "$f"
+              done
+              rm -f nxe-errors.txt
+            else
+              tail -n 40 build-core.log | tr '\n' '|' | sed 's/^/::error::/'
+            fi
             exit 1
           }
 
@@ -58,8 +70,20 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build-debug.log || {
-            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-debug.log | head -120
-              echo "--- log tail ---"; tail -n 40 build-debug.log; } | tr '\n' '|' | sed 's/^/::error::/'
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-debug.log | grep "^e: "
+               grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-debug.log | grep -v "^e: "; } \
+              | sed -e 's|file:///home/runner/work/ReNXE/ReNXE/app/src/main/kotlin/io/github/kalasyan/recompa/||g' -e 's|file:///home/runner/work/ReNXE/ReNXE/||g' \
+              | head -180 > nxe-errors.txt
+            if [ -s nxe-errors.txt ]; then
+              split -l 30 -d -a 1 nxe-errors.txt nxe-chunk-
+              for f in nxe-chunk-*; do
+                printf '::error::%s\n' "$(tr '\n' '|' < "$f")"
+                rm -f "$f"
+              done
+              rm -f nxe-errors.txt
+            else
+              tail -n 40 build-debug.log | tr '\n' '|' | sed 's/^/::error::/'
+            fi
             exit 1
           }
 
@@ -72,8 +96,20 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:assembleRelease 2>&1 | tee build-release.log || {
-            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Keystore|signing" build-release.log | head -120
-              echo "--- log tail ---"; tail -n 40 build-release.log; } | tr '\n' '|' | sed 's/^/::error::/'
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-release.log | grep "^e: "
+               grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-release.log | grep -v "^e: "; } \
+              | sed -e 's|file:///home/runner/work/ReNXE/ReNXE/app/src/main/kotlin/io/github/kalasyan/recompa/||g' -e 's|file:///home/runner/work/ReNXE/ReNXE/||g' \
+              | head -180 > nxe-errors.txt
+            if [ -s nxe-errors.txt ]; then
+              split -l 30 -d -a 1 nxe-errors.txt nxe-chunk-
+              for f in nxe-chunk-*; do
+                printf '::error::%s\n' "$(tr '\n' '|' < "$f")"
+                rm -f "$f"
+              done
+              rm -f nxe-errors.txt
+            else
+              tail -n 40 build-release.log | tr '\n' '|' | sed 's/^/::error::/'
+            fi
             exit 1
           }
 

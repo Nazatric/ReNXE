@@ -7,7 +7,7 @@ import io.github.kalasyan.recompa.R
 
 /**
  * The dashboard's sound board: every cue is the **real** NXE sound extracted from
- * `joecons97/Nostalgic-Xenia-Dashboard/Assets/Audio/*.wav`, converted to Ogg Vorbis
+ * `joecons97/Nostalgic-Xenia-Dashboard/Assets/Audio` WAV clips, converted to Ogg Vorbis
  * (`tools/convert_nxe_assets.py`) and played through a low-latency SoundPool —
  * no synthetic beeps.
  *

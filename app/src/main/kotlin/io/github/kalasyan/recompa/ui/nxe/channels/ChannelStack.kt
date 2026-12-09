@@ -85,7 +85,7 @@ fun Modifier.channelSwipe(
             consumed = false
             total = 0f
         },
-        onDrag = { change, dragAmount ->
+        onVerticalDrag = { change, dragAmount ->
             change.consume()
             if (!consumed) {
                 total += dragAmount

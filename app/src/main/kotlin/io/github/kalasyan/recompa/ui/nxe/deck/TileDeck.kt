@@ -203,7 +203,7 @@ fun TileDeck(
                 var lastNanos = 0L
                 detectHorizontalDragGestures(
                     onDragStart = { velocityPx = 0f; lastNanos = 0L },
-                    onDrag = { change, dragAmount ->
+                    onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         val now = System.nanoTime()
                         if (lastNanos != 0L) {

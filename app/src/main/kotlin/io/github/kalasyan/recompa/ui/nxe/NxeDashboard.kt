@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -190,9 +191,9 @@ fun NxeDashboardScreen() {
     val deckId = "ch$channel:${storeFilter?.id}"
 
     // Latest-state closures for the gamepad handler.
-    val currentGoBack by rememberUpdatedState<() -> Unit> { { goBack() } }
-    val currentSwitch by rememberUpdatedState<(Int) -> Unit> { { delta -> switchChannel(delta) } }
-    val currentOpenDeck by rememberUpdatedState<(DeckItem) -> Unit> { { item -> openDeckItem(item) } }
+    val currentGoBack by rememberUpdatedState<() -> Unit> { goBack() }
+    val currentSwitch by rememberUpdatedState<(Int) -> Unit> { delta -> switchChannel(delta) }
+    val currentOpenDeck by rememberUpdatedState<(DeckItem) -> Unit> { item -> openDeckItem(item) }
     val currentDeckItems by rememberUpdatedState(deckItems)
     val currentDeckFocus by rememberUpdatedState(deckFocus)
 
@@ -355,7 +356,7 @@ fun NxeDashboardScreen() {
                         var startX = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { startX = it.x },
-                            onDrag = { change, dragAmount ->
+                            onHorizontalDrag = { change, dragAmount ->
                                 val edge = 40f * with(density) { density.density }
                                 if (startX >= size.width - edge && dragAmount < -10f) {
                                     guideOpen = true
@@ -369,7 +370,7 @@ fun NxeDashboardScreen() {
 
         // ---------------------------------------------------------- overlays
         selectedGame?.let { entry ->
-            val favorite = entry.port.id in data.favorites
+            val favorite = data.favorites.any { it.port.id == entry.port.id }
             GameDetailsModal(
                 entry = entry,
                 favorite = favorite,

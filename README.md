@@ -15,9 +15,18 @@ and strictly **games only**: no tools, no emulators, no GPU drivers.
   (recompilation, decompilation, source port, game collections) reach the UI.
 - **NXE shell:** curved reflective horizon with dynamic cover-art sky tint (plus an
   OLED pure-black mode), a vertical channel rail (My Games / All Games / Favorites /
-  Updates & Queue), an angled 3D cover-art card deck with fling physics, contextual glass
-  action pills, the classic Guide blade overlay, in-blade modals, achievement-style toast
-  pills and `.ogg` UI cues — all in Jetpack Compose.
+  Updates & Queue), an angled 3D cover-art card deck with fling physics and contextual
+  glass action pills — all in Jetpack Compose.
+- **Game Blade:** tapping the focused card slides in the blade panel with the live
+  install/download actions (pause, resume, cancel), the version picker, the full release
+  history for rollback, and the SAF Game Files wizard.
+- **Guide:** swipe in from the right edge (or press Start on a gamepad) for the bottom
+  Guide sheet — clock, catalog search, OLED/Sound toggles, recently played games and the
+  credits.
+- **Sound and gamepad:** eight procedurally synthesized `.ogg` UI cues (regenerate with
+  `tools/gen_ui_sounds.py`), a Sound toggle in the Guide, and controller glyph prompts
+  plus DPAD navigation that switch in automatically the moment a physical gamepad sends
+  input — touch users never see a glyph.
 - **Recompa-grade installs:** foreground-service downloads with progress notifications,
   SHA-256 and signing-certificate verification before `PackageInstaller`, one-tap and
   batch updates, version rollback, and the Game Files setup wizard through the Storage

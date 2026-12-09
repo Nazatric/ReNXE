@@ -1,0 +1,44 @@
+package io.github.kalasyan.recompa
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import io.github.kalasyan.recompa.data.DownloadStorage
+import io.github.kalasyan.recompa.data.UserPrefs
+import io.github.kalasyan.recompa.install.InstallManager
+import io.github.kalasyan.recompa.install.UpdateCheckWorker
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class RecompaApplication : Application(), SingletonImageLoader.Factory {
+    val installManager: InstallManager by lazy { InstallManager(this, storage, prefs::storageFor) }
+    val storage: DownloadStorage by lazy { DownloadStorage(this) }
+    val prefs: UserPrefs by lazy { UserPrefs(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Background check for port updates only. ReNXE has no self-updater and sends no
+        // telemetry: the upstream app-update check and version ping are disabled.
+        UpdateCheckWorker.schedule(this)
+    }
+
+    /**
+     * Cover art is cached on disk, so the library still has its covers offline. A short connect
+     * timeout: when a CDN is blocked the cover moves on to its next source in seconds instead
+     * of OkHttp's default ten.
+     */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .crossfade(true)
+            .components {
+                val client = OkHttpClient.Builder()
+                    .connectTimeout(4, TimeUnit.SECONDS)
+                    .readTimeout(20, TimeUnit.SECONDS)
+                    .build()
+                add(OkHttpNetworkFetcherFactory(callFactory = client))
+            }
+            .build()
+}

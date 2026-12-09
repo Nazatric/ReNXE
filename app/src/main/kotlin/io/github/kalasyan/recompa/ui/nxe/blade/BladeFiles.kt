@@ -236,6 +236,23 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val ready = (step as? AssetStep.Ready) ?: (step as? AssetStep.Delivered)?.ready
             val working = step == AssetStep.Working
+            val deliverNow: () -> Unit = {
+                when (asset.delivery.mode) {
+                    DeliveryMode.IN_APP_PICKER -> ready?.let { saveFile.launch(it.fileName) }
+                    DeliveryMode.SHARED_FOLDER -> ready?.let { pickFolder.launch(null) }
+                    DeliveryMode.INTENT -> ready?.let { target ->
+                        launchStep {
+                            context.startSafely(
+                                files.shareIntent(
+                                    port, target.file, target.fileName,
+                                    manager.packageName(port),
+                                ),
+                            )
+                            AssetStep.Delivered(target)
+                        }
+                    }
+                }
+            }
             if (ready != null) {
                 BladePill(
                     label = when (asset.delivery.mode) {
@@ -243,29 +260,16 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
                         DeliveryMode.SHARED_FOLDER -> stringResource(R.string.asset_save_folder)
                         DeliveryMode.INTENT -> stringResource(R.string.asset_send)
                     },
-                    onClick = if (working) null else {
-                        when (asset.delivery.mode) {
-                            DeliveryMode.IN_APP_PICKER -> saveFile.launch(ready.fileName)
-                            DeliveryMode.SHARED_FOLDER -> pickFolder.launch(null)
-                            DeliveryMode.INTENT -> launchStep {
-                                context.startSafely(
-                                    files.shareIntent(
-                                        port, ready.file, ready.fileName,
-                                        manager.packageName(port),
-                                    ),
-                                )
-                                AssetStep.Delivered(ready)
-                            }
-                        }
-                    },
+                    onClick = if (working) null else deliverNow,
                 )
             }
             val pickLabel = stringResource(
                 if (step == AssetStep.Idle) R.string.asset_pick else R.string.asset_pick_other,
             )
+            val pickNow: () -> Unit = { pickFile.launch(arrayOf("*/*")) }
             BladePill(
                 label = pickLabel,
-                onClick = if (working) null else { pickFile.launch(arrayOf("*/*")) },
+                onClick = if (working) null else pickNow,
                 accent = ready == null,
             )
         }

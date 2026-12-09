@@ -49,9 +49,11 @@ jobs:
         shell: bash
         run: |
           ./gradlew :core:test 2>&1 | tee build-core.log || {
-            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|FAILED|tests completed)" build-core.log | head -30 || true)
+            matched=$(grep -nE "(e: |error:|FAILURE:|What went wrong|Caused by:|> |FAILED|tests completed)" build-core.log | head -40 || true)
+            context=$(grep -n -A8 "What went wrong" build-core.log | head -20 || true)
             if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
             else tail -n 40 build-core.log | sed 's/^/::error::/'; fi
+            if [ -n "$context" ]; then printf '%s\n' "$context" | sed 's/^/::error::/'; fi
             exit 1
           }
 
@@ -59,9 +61,11 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build-debug.log || {
-            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|FAILED|tests completed|Duplicate)" build-debug.log | head -30 || true)
+            matched=$(grep -nE "(e: |error:|FAILURE:|What went wrong|Caused by:|> |FAILED|tests completed|Duplicate)" build-debug.log | head -60 || true)
+            context=$(grep -n -A8 "What went wrong" build-debug.log | head -20 || true)
             if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
             else tail -n 40 build-debug.log | sed 's/^/::error::/'; fi
+            if [ -n "$context" ]; then printf '%s\n' "$context" | sed 's/^/::error::/'; fi
             exit 1
           }
 
@@ -85,6 +89,14 @@ jobs:
         run: |
           apk=$(ls app/build/outputs/apk/release/*.apk)
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build-*.log
+          if-no-files-found: ignore
 
       - name: Remove the decoded keystore
         if: always()

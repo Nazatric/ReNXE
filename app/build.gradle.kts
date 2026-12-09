@@ -4,6 +4,27 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The private release key only exists in CI: the workflow decodes the ANDROID_KEYSTORE_BASE64
+// secret into ANDROID_KEYSTORE_PATH (runner temp) and passes the password/alias secrets as
+// environment variables. No secret value is ever logged. Local builds without these variables
+// produce an unsigned release APK.
+val releaseKeystore: java.io.File? = run {
+    val fromPath = System.getenv("ANDROID_KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?.let { java.io.File(it) }
+        ?.takeIf { it.exists() }
+    fromPath ?: System.getenv("ANDROID_KEYSTORE_BASE64")
+        ?.takeIf { it.isNotBlank() }
+        ?.let { encoded ->
+            // The MIME decoder ignores the line breaks base64 secrets often carry.
+            val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
+            java.io.File(layout.buildDirectory.get().asFile, "release/release.jks").apply {
+                parentFile.mkdirs()
+                writeBytes(decoded)
+            }
+        }
+}
+
 android {
     namespace = "io.github.kalasyan.recompa"
     compileSdk = 35
@@ -20,27 +41,7 @@ android {
     }
 
     signingConfigs {
-        // The private release key only exists in CI: the workflow decodes the
-        // ANDROID_KEYSTORE_BASE64 secret into ANDROID_KEYSTORE_PATH (runner temp) and passes
-        // the password/alias secrets as environment variables. No secret value is ever logged.
-        // Local builds without these variables produce an unsigned release APK.
-        val releaseStore = run {
-            val fromPath = System.getenv("ANDROID_KEYSTORE_PATH")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { java.io.File(it) }
-                ?.takeIf { it.exists() }
-            fromPath ?: System.getenv("ANDROID_KEYSTORE_BASE64")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { encoded ->
-                    // The MIME decoder ignores the line breaks base64 secrets often carry.
-                    val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
-                    java.io.File(layout.buildDirectory.get().asFile, "release/release.jks").apply {
-                        parentFile.mkdirs()
-                        writeBytes(decoded)
-                    }
-                }
-        }
-        releaseStore?.let { store ->
+        releaseKeystore?.let { store ->
             create("release") {
                 storeFile = store
                 storePassword = System.getenv("KEYSTORE_PASSWORD")

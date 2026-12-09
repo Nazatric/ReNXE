@@ -5,7 +5,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -79,7 +78,7 @@ private val NxeTypography = Typography(
     ),
 )
 
-/** The accent, readable anywhere a composable needs the emerald without the full scheme. */
+/** The accent local, so blades and pills can read the emerald without the full scheme. */
 val NxeLocalAccent = staticCompositionLocalOf { NxeColors.emerald }
 
 @Composable
@@ -88,7 +87,3 @@ fun NxeTheme(content: @Composable () -> Unit) {
         CompositionLocalProvider(NxeLocalAccent provides NxeColors.emerald, content = content)
     }
 }
-
-/** The current accent, for code that prefers the local over [NxeColors.emerald]. */
-val nxeAccent: Color
-    @Composable @ReadOnlyComposable get() = NxeLocalAccent.current

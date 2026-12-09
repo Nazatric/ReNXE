@@ -3,7 +3,8 @@ name: Build APK
 # Builds every push: tests :core, assembles debug and signed release APKs, and uploads
 # them as artifacts. Release signing secrets (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD,
 # KEY_ALIAS, KEY_PASSWORD) are read only through environment variables and are never
-# printed; without them the release APK is simply unsigned.
+# printed; without them the release APK is simply unsigned. Gradle failures are re-emitted
+# as workflow annotations so compiler and build errors are readable through the API.
 on:
   push:
     branches:
@@ -19,11 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # AGP 8.11 requires JDK 17 (the exact version Gradle/AGP are tested with upstream).
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -44,13 +45,40 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the release APK will be unsigned."
           fi
 
-      - name: Test and build
+      - name: Core tests
+        shell: bash
+        run: |
+          ./gradlew :core:test 2>&1 | tee build-core.log || {
+            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|FAILED|tests completed)" build-core.log | head -30 || true)
+            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
+            else tail -n 40 build-core.log | sed 's/^/::error::/'; fi
+            exit 1
+          }
+
+      - name: App tests and debug APK
+        shell: bash
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build-debug.log || {
+            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|FAILED|tests completed|Duplicate)" build-debug.log | head -30 || true)
+            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
+            else tail -n 40 build-debug.log | sed 's/^/::error::/'; fi
+            exit 1
+          }
+
+      - name: Signed release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+        shell: bash
+        run: |
+          ./gradlew :app:assembleRelease 2>&1 | tee build-release.log || {
+            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Keystore|signing)" build-release.log | head -30 || true)
+            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
+            else tail -n 40 build-release.log | sed 's/^/::error::/'; fi
+            exit 1
+          }
 
       - name: Verify the release signature
         if: env.ANDROID_KEYSTORE_PATH != ''

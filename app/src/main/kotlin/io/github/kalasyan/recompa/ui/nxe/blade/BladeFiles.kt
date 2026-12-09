@@ -1,0 +1,290 @@
+package io.github.kalasyan.recompa.ui.nxe.blade
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.kalasyan.recompa.R
+import io.github.kalasyan.recompa.RecompaApplication
+import io.github.kalasyan.recompa.assets.AssetFiles
+import io.github.kalasyan.recompa.core.catalog.Asset
+import io.github.kalasyan.recompa.core.catalog.DeliveryMode
+import io.github.kalasyan.recompa.core.catalog.Fork
+import io.github.kalasyan.recompa.core.catalog.Port
+import io.github.kalasyan.recompa.core.rom.RomMatch
+import io.github.kalasyan.recompa.install.InstallManager
+import io.github.kalasyan.recompa.ui.nxe.NxeColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** Where the user is in preparing one of a port's files. */
+private sealed interface AssetStep {
+    data object Idle : AssetStep
+    data object Working : AssetStep
+    data class Ready(val file: File, val fileName: String, val verified: Boolean, val sha1: String?) : AssetStep
+    data class WrongVersion(val sha1: String) : AssetStep
+    data object BadArchive : AssetStep
+    data object Failed : AssetStep
+    data class Delivered(val ready: Ready) : AssetStep
+}
+
+/**
+ * The SAF game-files wizard inside the blade: the player picks their own copy of each file
+ * a port needs, Recompa checks it (SHA-1 where the catalog gives one) and hands it to the
+ * port — nothing is ever downloaded here, exactly like official Recompa.
+ */
+@Composable
+internal fun BladeFilesSection(port: Port, fork: Fork) {
+    val assets = port.assetsFor(fork)
+    if (assets.isEmpty()) return
+    SectionTitle(stringResource(R.string.section_files))
+    val context = LocalContext.current
+    val manager = remember(context) {
+        (context.applicationContext as RecompaApplication).installManager
+    }
+    val files = remember(context, port.id) {
+        val app = context.applicationContext as RecompaApplication
+        AssetFiles(app) { storagePort -> app.storage.baseDir(app.prefs.storageFor(storagePort.id)) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        assets.forEach { asset -> AssetCard(port, asset, files, manager) }
+        Text(
+            text = stringResource(R.string.files_disclaimer),
+            style = MaterialTheme.typography.bodySmall,
+            color = NxeColors.muted,
+        )
+    }
+}
+
+@Composable
+private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: InstallManager) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var step by remember(port.id, asset.id) { mutableStateOf<AssetStep>(AssetStep.Idle) }
+
+    fun launchStep(block: suspend () -> AssetStep) {
+        val previous = step
+        step = AssetStep.Working
+        scope.launch {
+            step = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (previous is AssetStep.Ready) previous else AssetStep.Failed
+            }
+        }
+    }
+
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) launchStep {
+            when (val match = files.prepare(port, asset, uri)) {
+                is RomMatch.Accepted -> AssetStep.Ready(match.file, match.fileName, verified = true, sha1 = null)
+                is RomMatch.Unverifiable -> AssetStep.Ready(match.file, match.fileName, verified = false, sha1 = match.sha1)
+                is RomMatch.WrongVersion -> AssetStep.WrongVersion(match.sha1)
+                RomMatch.BadArchive -> AssetStep.BadArchive
+            }
+        }
+    }
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val ready = step as? AssetStep.Ready
+        if (uri != null && ready != null) launchStep { files.saveTo(ready.file, uri); AssetStep.Delivered(ready) }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val ready = step as? AssetStep.Ready
+        if (uri != null && ready != null) launchStep { files.saveToFolder(ready.file, ready.fileName, uri); AssetStep.Delivered(ready) }
+    }
+
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(NxeColors.glass.copy(alpha = 0.85f))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = asset.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = NxeColors.text,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (asset.optional) {
+                BladePill(label = stringResource(R.string.asset_optional), onClick = null, accent = false)
+            }
+        }
+
+        if (asset.manual) {
+            // Nothing to pick: the player follows the steps by hand.
+            asset.instructionsMd?.let {
+                Text(it.trim(), style = MaterialTheme.typography.bodySmall, color = NxeColors.muted)
+            }
+            return@Column
+        }
+
+        when (val current = step) {
+            AssetStep.Idle -> {
+                Text(
+                    text = stringResource(R.string.asset_pick_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NxeColors.muted,
+                )
+                asset.instructionsMd?.let {
+                    Text(it.trim(), style = MaterialTheme.typography.bodySmall, color = NxeColors.muted)
+                }
+            }
+
+            AssetStep.Working -> {
+                Text(
+                    text = stringResource(R.string.asset_working),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NxeColors.emerald,
+                )
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = NxeColors.emerald,
+                    trackColor = NxeColors.hairline,
+                )
+            }
+
+            is AssetStep.Ready -> {
+                if (current.verified) {
+                    Text(
+                        text = stringResource(R.string.asset_verified, current.fileName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NxeColors.positive,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.asset_unverifiable, current.fileName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NxeColors.muted,
+                    )
+                    current.sha1?.let { sha1 ->
+                        Text(
+                            text = stringResource(R.string.asset_sha1, sha1),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NxeColors.muted,
+                        )
+                    }
+                }
+                deliveryHint(asset)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = NxeColors.muted)
+                }
+            }
+
+            is AssetStep.WrongVersion -> {
+                Text(
+                    text = stringResource(R.string.asset_wrong_version),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NxeColors.warning,
+                )
+                Text(
+                    text = stringResource(R.string.asset_sha1, current.sha1),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NxeColors.muted,
+                )
+            }
+
+            AssetStep.BadArchive -> Text(
+                text = stringResource(if (asset.zipOk) R.string.asset_empty_zip else R.string.asset_no_zip),
+                style = MaterialTheme.typography.bodySmall,
+                color = NxeColors.warning,
+            )
+
+            AssetStep.Failed -> Text(
+                text = stringResource(R.string.asset_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = NxeColors.warning,
+            )
+
+            is AssetStep.Delivered -> {
+                Text(
+                    text = stringResource(R.string.asset_delivered, current.ready.fileName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NxeColors.positive,
+                )
+                asset.instructionsMd?.let {
+                    Text(it.trim(), style = MaterialTheme.typography.bodySmall, color = NxeColors.muted)
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val ready = (step as? AssetStep.Ready) ?: (step as? AssetStep.Delivered)?.ready
+            val working = step == AssetStep.Working
+            if (ready != null) {
+                BladePill(
+                    label = when (asset.delivery.mode) {
+                        DeliveryMode.IN_APP_PICKER -> stringResource(R.string.asset_save)
+                        DeliveryMode.SHARED_FOLDER -> stringResource(R.string.asset_save_folder)
+                        DeliveryMode.INTENT -> stringResource(R.string.asset_send)
+                    },
+                    onClick = if (working) null else {
+                        when (asset.delivery.mode) {
+                            DeliveryMode.IN_APP_PICKER -> saveFile.launch(ready.fileName)
+                            DeliveryMode.SHARED_FOLDER -> pickFolder.launch(null)
+                            DeliveryMode.INTENT -> launchStep {
+                                context.startSafely(
+                                    files.shareIntent(
+                                        port, ready.file, ready.fileName,
+                                        manager.packageName(port),
+                                    ),
+                                )
+                                AssetStep.Delivered(ready)
+                            }
+                        }
+                    },
+                )
+            }
+            val pickLabel = stringResource(
+                if (step == AssetStep.Idle) R.string.asset_pick else R.string.asset_pick_other,
+            )
+            BladePill(
+                label = pickLabel,
+                onClick = if (working) null else { pickFile.launch(arrayOf("*/*")) },
+                accent = ready == null,
+            )
+        }
+    }
+}
+
+@Composable
+private fun deliveryHint(asset: Asset): String? = when (asset.delivery.mode) {
+    DeliveryMode.IN_APP_PICKER -> stringResource(R.string.asset_hint_picker)
+    DeliveryMode.SHARED_FOLDER -> asset.delivery.path?.let { path ->
+        stringResource(R.string.asset_hint_folder, path)
+    }
+    DeliveryMode.INTENT -> null
+}
+
+private fun android.content.Context.startSafely(intent: android.content.Intent) {
+    try {
+        startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: android.content.ActivityNotFoundException) {
+        // Nothing on this device can handle it.
+    }
+}

@@ -72,20 +72,16 @@ fun HeroActionPills(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (entry != null) {
-            val primary = primaryAction(entry, phase)
-            if (primary != null) {
-                val onClick: (() -> Unit)? = when (primary.target) {
-                    PrimaryTarget.INSTALL -> onInstall
-                    PrimaryTarget.PLAY -> onPlay
-                    PrimaryTarget.ALLOW -> onAllow
-                    PrimaryTarget.PAUSE -> onPause
-                    PrimaryTarget.RESUME -> onResume
-                    PrimaryTarget.FINISH -> onUninstallToReinstall
-                    PrimaryTarget.RETRY -> onInstall
-                    PrimaryTarget.BUSY -> null
-                }
-                GlassPill(label = primary.label, onClick = onClick)
-            }
+            PrimaryPill(
+                entry = entry,
+                phase = phase,
+                onInstall = onInstall,
+                onPlay = onPlay,
+                onAllow = onAllow,
+                onPause = onPause,
+                onResume = onResume,
+                onUninstallToReinstall = onUninstallToReinstall,
+            )
             GlassPill(
                 label = if (favorite) "Favorited" else "Favorite",
                 onClick = onFavorite,
@@ -102,11 +98,41 @@ fun HeroActionPills(
     }
 }
 
-private enum class PrimaryTarget { INSTALL, PLAY, ALLOW, PAUSE, RESUME, FINISH, RETRY, BUSY }
+/**
+ * The single primary action pill for a game's install state and live phase — shared by the
+ * dashboard's action row and the Game Blade.
+ */
+@Composable
+internal fun PrimaryPill(
+    entry: GameEntry,
+    phase: InstallPhase?,
+    onInstall: () -> Unit,
+    onPlay: () -> Unit,
+    onAllow: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onUninstallToReinstall: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primary = primaryAction(entry, phase) ?: return
+    val onClick: (() -> Unit)? = when (primary.target) {
+        PrimaryTarget.INSTALL -> onInstall
+        PrimaryTarget.PLAY -> onPlay
+        PrimaryTarget.ALLOW -> onAllow
+        PrimaryTarget.PAUSE -> onPause
+        PrimaryTarget.RESUME -> onResume
+        PrimaryTarget.FINISH -> onUninstallToReinstall
+        PrimaryTarget.RETRY -> onInstall
+        PrimaryTarget.BUSY -> null
+    }
+    GlassPill(label = primary.label, onClick = onClick, modifier = modifier)
+}
 
-private data class PrimaryAction(val label: String, val target: PrimaryTarget)
+internal enum class PrimaryTarget { INSTALL, PLAY, ALLOW, PAUSE, RESUME, FINISH, RETRY, BUSY }
 
-private fun primaryAction(entry: GameEntry, phase: InstallPhase?): PrimaryAction? {
+internal data class PrimaryAction(val label: String, val target: PrimaryTarget)
+
+internal fun primaryAction(entry: GameEntry, phase: InstallPhase?): PrimaryAction? {
     val status = entry.status
     val installed = status.installed
     val hasRelease = entry.port.versions.isNotEmpty()

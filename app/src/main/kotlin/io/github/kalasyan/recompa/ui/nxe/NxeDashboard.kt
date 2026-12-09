@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kalasyan.recompa.RecompaApplication
 import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.InstallPhase
+import io.github.kalasyan.recompa.ui.nxe.blade.GameBlade
 import io.github.kalasyan.recompa.ui.nxe.carousel.GameCarousel
 import io.github.kalasyan.recompa.ui.nxe.carousel.HeroActionPills
 import io.github.kalasyan.recompa.ui.nxe.channels.CatalogFilters
@@ -68,10 +69,13 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
     val oled by viewModel.oledHorizon.collectAsStateWithLifecycle()
     val phases by manager.phases.collectAsStateWithLifecycle()
 
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+
     var channel by remember { mutableStateOf(NxeChannel.ALL_GAMES) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
     var genreFilter by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf<GameEntry?>(null) }
+    var bladeEntry by remember { mutableStateOf<GameEntry?>(null) }
 
     LaunchedEffect(Unit) { viewModel.refreshIfStale() }
 
@@ -145,6 +149,7 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                                 onGenre = { genreFilter = it },
                                 focused = focused,
                                 onFocusChange = { focused = it },
+                                onOpenBlade = { bladeEntry = it },
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
@@ -172,11 +177,23 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                             onGenre = { genreFilter = it },
                             focused = focused,
                             onFocusChange = { focused = it },
+                            onOpenBlade = { bladeEntry = it },
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
                 }
             }
+        }
+
+        // The Game Blade slides over everything when the focused hero card is tapped.
+        bladeEntry?.let { entry ->
+            GameBlade(
+                entry = entry,
+                favorite = entry.port.id in favorites,
+                onFavorite = { viewModel.toggleFavorite(entry.port.id) },
+                onClose = { bladeEntry = null },
+                panelFraction = if (landscape) 0.64f else 0.95f,
+            )
         }
     }
 }
@@ -209,6 +226,7 @@ private fun ChannelBody(
     onGenre: (String?) -> Unit,
     focused: GameEntry?,
     onFocusChange: (GameEntry) -> Unit,
+    onOpenBlade: (GameEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -280,9 +298,7 @@ private fun ChannelBody(
                         key(channel, platformFilter, genreFilter) {
                             GameCarousel(
                                 entries = entries,
-                                onHeroTap = { entry ->
-                                    if (entry.status.installed) play(entry) else install(entry)
-                                },
+                                onHeroTap = onOpenBlade,
                                 onFocusChange = onFocusChange,
                             )
                         }

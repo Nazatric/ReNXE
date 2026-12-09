@@ -54,6 +54,7 @@ import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import io.github.kalasyan.recompa.ui.nxe.guide.GuideOverlay
 import io.github.kalasyan.recompa.ui.nxe.carousel.GameCarousel
+import io.github.kalasyan.recompa.ui.nxe.carousel.GlassPill
 import io.github.kalasyan.recompa.ui.nxe.carousel.NxeCarouselController
 import io.github.kalasyan.recompa.ui.nxe.carousel.HeroActionPills
 import io.github.kalasyan.recompa.ui.nxe.channels.CatalogFilters

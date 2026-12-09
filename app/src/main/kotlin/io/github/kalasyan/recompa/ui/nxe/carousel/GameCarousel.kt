@@ -122,7 +122,7 @@ fun GameCarousel(
     DisposableEffect(controller, entries) {
         controller?.nudge = { delta ->
             scope.launch {
-                val target = (focus.value + delta).coerceIn(0f, lastIndex.toFloat())
+                val target = (focus.value + delta).coerceIn(0, lastIndex).toFloat()
                 center.animateTo(
                     targetValue = target.roundToInt().toFloat(),
                     animationSpec = spring(

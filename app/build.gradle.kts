@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -8,22 +11,23 @@ plugins {
 // secret into ANDROID_KEYSTORE_PATH (runner temp) and passes the password/alias secrets as
 // environment variables. No secret value is ever logged. Local builds without these variables
 // produce an unsigned release APK.
-val releaseKeystore: java.io.File? = run {
-    val fromPath = System.getenv("ANDROID_KEYSTORE_PATH")
-        ?.takeIf { it.isNotBlank() }
-        ?.let { java.io.File(it) }
-        ?.takeIf { it.exists() }
-    fromPath ?: System.getenv("ANDROID_KEYSTORE_BASE64")
-        ?.takeIf { it.isNotBlank() }
-        ?.let { encoded ->
-            // The MIME decoder ignores the line breaks base64 secrets often carry.
-            val decoded = java.util.Base64.getMimeDecoder().decode(encoded)
-            java.io.File(layout.buildDirectory.get().asFile, "release/release.jks").apply {
-                parentFile.mkdirs()
-                writeBytes(decoded)
-            }
-        }
+fun releaseKeystoreFile(): File? {
+    val path = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!path.isNullOrBlank()) {
+        val file = File(path)
+        if (file.exists()) return file
+    }
+    val encoded = System.getenv("ANDROID_KEYSTORE_BASE64")
+    if (encoded.isNullOrBlank()) return null
+    // The MIME decoder ignores the line breaks base64 secrets often carry.
+    val bytes = Base64.getMimeDecoder().decode(encoded)
+    val file = File(layout.buildDirectory.get().asFile, "release/release.jks")
+    file.parentFile?.mkdirs()
+    file.writeBytes(bytes)
+    return file
 }
+
+val releaseKeystore: File? = releaseKeystoreFile()
 
 android {
     namespace = "io.github.kalasyan.recompa"

@@ -42,7 +42,7 @@ object NxeSound {
             .build()
         pool = p
         val res = context.applicationContext.resources
-        for ((name, raw) of RAWS) {
+        for ((name, raw) in RAWS) {
             val id = p.load(res, raw, 1)
             ids[name] = id
             p.setOnLoadCompleteListener { _, sampleId, _ ->

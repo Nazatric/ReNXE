@@ -140,4 +140,16 @@ object NxeColors {
 
     val hairline: Color
         @Composable @ReadOnlyComposable get() = LocalNxePalette.current.hairline
+
+    val warning: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.warning
+
+    val positive: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.positive
+
+    val text: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.text
+
+    val textDim: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.textDim
 }

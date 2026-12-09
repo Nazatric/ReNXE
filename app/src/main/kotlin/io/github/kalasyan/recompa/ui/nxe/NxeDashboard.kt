@@ -190,9 +190,9 @@ fun NxeDashboardScreen() {
     val deckId = "ch$channel:${storeFilter?.id}"
 
     // Latest-state closures for the gamepad handler.
-    val currentGoBack by rememberUpdatedState(::goBack)
-    val currentSwitch by rememberUpdatedState(::switchChannel)
-    val currentOpenDeck by rememberUpdatedState(::openDeckItem)
+    val currentGoBack by rememberUpdatedState<() -> Unit> { { goBack() } }
+    val currentSwitch by rememberUpdatedState<(Int) -> Unit> { { delta -> switchChannel(delta) } }
+    val currentOpenDeck by rememberUpdatedState<(DeckItem) -> Unit> { { item -> openDeckItem(item) } }
     val currentDeckItems by rememberUpdatedState(deckItems)
     val currentDeckFocus by rememberUpdatedState(deckFocus)
 

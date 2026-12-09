@@ -15,7 +15,6 @@ import io.github.kalasyan.recompa.core.net.Servers
 import io.github.kalasyan.recompa.data.CatalogRefreshResult
 import io.github.kalasyan.recompa.data.CatalogRepository
 import io.github.kalasyan.recompa.data.CatalogSource
-import io.github.kalasyan.recompa.data.CoverTint
 import io.github.kalasyan.recompa.install.PendingUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +38,7 @@ data class GameEntry(
     val status: PortStatus,
 )
 
-/** Updates and queue rows for the Updates & Queue channel. */
+/** Updates and queue rows for the Downloads & Updates channel. */
 @Immutable
 data class UpdateEntry(
     val entry: GameEntry,
@@ -56,9 +55,9 @@ data class DashboardData(
     val myGames: List<GameEntry> = emptyList(),
     val favorites: List<GameEntry> = emptyList(),
     val updates: List<UpdateEntry> = emptyList(),
-    /** Platform id to display name, for the All Games filter pills. */
+    /** Platform id to display name, for the Game Store's platform folders. */
     val platformNames: Map<String, String> = emptyMap(),
-    /** Genre id to how many games carry it, for the All Games filter pills. */
+    /** Genre id to how many games carry it, for the Game Store's genre folders. */
     val genreCounts: List<Pair<String, Int>> = emptyList(),
 )
 
@@ -70,7 +69,7 @@ sealed interface DashboardState {
 
 /**
  * Loads the live Recompa catalog through [CatalogRepository] — which strips every non-game
- * entry (tools, drivers, emulators) on ingestion — and derives the four NXE channels from
+ * entry (tools, drivers, emulators) on ingestion — and derives the five NXE channels from
  * it plus install state, favorites and play history. The catalog is cached on disk, so the
  * dashboard opens offline, and re-checked when stale with its ETag.
  */
@@ -91,6 +90,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     val favorites: StateFlow<Set<String>> = prefs.favorites
     val oledHorizon: StateFlow<Boolean> = prefs.oledHorizon
+    val soundEnabled: StateFlow<Boolean> = prefs.soundEnabled
     val playedAt: StateFlow<Map<String, Long>> = prefs.playedAt
 
     private var index: CatalogIndex? = null
@@ -106,10 +106,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setOledHorizon(enabled: Boolean) = prefs.setOledHorizon(enabled)
 
-    fun markPlayed(portId: String) = prefs.markPlayed(portId)
+    fun setSoundEnabled(enabled: Boolean) = prefs.setSoundEnabled(enabled)
 
-    /** The horizon's sky tint for [coverUrl], sampled from the cover art itself. */
-    suspend fun coverTint(coverUrl: String?) = CoverTint.sample(coverUrl)
+    fun markPlayed(portId: String) = prefs.markPlayed(portId)
 
     fun refresh() {
         if (loadJob?.isActive == true) return

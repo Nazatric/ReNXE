@@ -1,57 +1,63 @@
 package io.github.kalasyan.recompa.ui.nxe.guide
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInQuad
+import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.EaseOutQuad
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import androidx.compose.ui.graphics.painter.ColorPainter
-import io.github.kalasyan.recompa.BuildConfig
-import io.github.kalasyan.recompa.RecompaApplication
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import io.github.kalasyan.recompa.R
+import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.DashboardData
 import io.github.kalasyan.recompa.ui.nxe.GameEntry
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
-import io.github.kalasyan.recompa.ui.nxe.carousel.GlassPill
+import io.github.kalasyan.recompa.ui.nxe.NxeFont
+import io.github.kalasyan.recompa.ui.nxe.NxeLayout
+import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import java.text.SimpleDateFormat
@@ -59,258 +65,285 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+/** The four Guide tabs, in the order the reference blade lays them out. */
+enum class GuideTab(val label: String) {
+    SEARCH("Quick Search"),
+    RECENT("My Games"),
+    DOWNLOADS("Active Downloads"),
+    SETTINGS("Settings"),
+}
+
 /**
- * The Guide: an NXE-style sheet that rises from the bottom edge with the clock, catalog
- * search, quick toggles, recently played games and the credits. Opened with the Guide
- * pill, a swipe up from the bottom edge, or the gamepad's Start button; closed with the
- * scrim, a swipe down, Back, or B.
+ * The Xbox Guide overlay — joecons97's `GuideMenuManager` + `NXEGuideLayoutGroup`,
+ * ported1:1: side-by-side542×315 blade pages peeking ±40px from the focused one with
+ * y-scale `0.96^distance`, the whole group popping in from scale0.8 (EaseOutBack) while
+ * the inner row unfolds from scaleX0.5 a beat later, `HUD_open` / `HUD_close` cues, the
+ * clock ticking in the focused panel's top-right corner, and the A/B action legends.
+ *
+ * The four tabs are ReNXE's: Quick Search, My Games/Recent, Active Downloads, Settings.
+ * Opening lands on the middle tab — `Floor(BladeCount / 2)`, like the reference.
  */
 @Composable
 fun GuideOverlay(
     open: Boolean,
+    k: Float,
     data: DashboardData,
+    phases: Map<String, InstallPhase>,
+    portLabel: (String) -> String,
+    soundOn: Boolean,
     oled: Boolean,
-    sound: Boolean,
-    landscape: Boolean,
-    onClose: () -> Unit,
-    onToggleOled: () -> Unit,
+    launcherOn: Boolean,
     onToggleSound: () -> Unit,
+    onToggleOled: () -> Unit,
+    onToggleLauncher: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenEntry: (GameEntry) -> Unit,
+    onOpenGame: (GameEntry) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BackHandler(enabled = open, onBack = onClose)
+    val palette = NxeColors.palette
+    var focus by remember { mutableIntStateOf(GuideTab.entries.size / 2) }
 
-    AnimatedVisibility(
-        visible = open,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+    val groupAlpha = remember { Animatable(0f) }
+    val groupScale = remember { Animatable(0.8f) }
+    val innerScaleX = remember { Animatable(0.5f) }
+    LaunchedEffect(open) {
+        if (open) {
+            NxeSound.play("hud_open")
+            groupAlpha.snapTo(0f)
+            groupScale.snapTo(0.8f)
+            innerScaleX.snapTo(0.5f)
+            groupAlpha.animateTo(1f, tween(200, easing = EaseOutQuad))
+            groupScale.animateTo(1f, tween(200, easing = EaseOutBack))
+            innerScaleX.animateTo(1f, tween(200, delayMillis = 200, easing = EaseOutQuad))
+        } else {
+            if (groupAlpha.value > 0f) NxeSound.play("hud_close")
+            innerScaleX.animateTo(0.5f, tween(200, easing = EaseInQuad))
+            groupAlpha.animateTo(0f, tween(200, easing = EaseInQuad))
+        }
+    }
+    val visible = open || groupAlpha.value > 0.01f
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(80f)
+            .alpha(groupAlpha.value)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .let { base ->
+                if (open) {
+                    base.pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
+                } else {
+                    base
+                }
+            },
     ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(onClick = onClose),
-            )
-            GuideSheet(
-                data = data,
-                oled = oled,
-                sound = sound,
-                landscape = landscape,
-                onClose = onClose,
-                onToggleOled = onToggleOled,
-                onToggleSound = onToggleSound,
-                onRefresh = onRefresh,
-                onOpenEntry = { entry ->
-                    onClose()
-                    onOpenEntry(entry)
+        if (!visible) return@Box
+        // The group sits centre-left, like the reference blade.
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .offset(x = (-80f * k).dp)
+                .graphicsLayer {
+                    scaleX = groupScale.value
+                    scaleY = groupScale.value
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun GuideSheet(
-    data: DashboardData,
-    oled: Boolean,
-    sound: Boolean,
-    landscape: Boolean,
-    onClose: () -> Unit,
-    onToggleOled: () -> Unit,
-    onToggleSound: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenEntry: (GameEntry) -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    var aboutOpen by remember { mutableStateOf(false) }
-    var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            clockTick = System.currentTimeMillis()
-            delay(15_000)
-        }
-    }
-    val clock = remember(clockTick) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(clockTick))
-    }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) {
-        (context.applicationContext as RecompaApplication).prefs
-    }
-    val playedAt by prefs.playedAt.collectAsStateWithLifecycle()
-
-    val results = remember(query, data.all) {
-        if (query.isBlank()) emptyList()
-        else data.all.filter { entry ->
-            entry.port.game.contains(query, ignoreCase = true) ||
-                (entry.port.sortName ?: "").contains(query, ignoreCase = true) ||
-                entry.platformName.contains(query, ignoreCase = true)
-        }.take(24)
-    }
-    val recents = remember(playedAt, data.all) {
-        if (query.isNotBlank()) emptyList()
-        else playedAt.entries
-            .sortedByDescending { it.value }
-            .mapNotNull { (id, _) -> data.all.firstOrNull { it.port.id == id } }
-            .take(3)
-    }
-
-    Box(Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .height(if (landscape) 340.dp else 440.dp)
-            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(NxeColors.black.copy(alpha = 0.96f))
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "GUIDE",
-                style = MaterialTheme.typography.labelSmall,
-                color = NxeColors.emerald,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = clock,
-                style = MaterialTheme.typography.titleMedium,
-                color = NxeColors.text,
-            )
-            Spacer(Modifier.weight(1f))
-            GamepadHintRow(listOf(PadHint("B", "Close")))
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close guide", tint = NxeColors.muted)
-            }
-        }
-
-        // Search field
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(NxeColors.glass)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = NxeColors.muted)
-            Spacer(Modifier.width(10.dp))
-            androidx.compose.foundation.text.BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = NxeColors.text),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(NxeColors.emerald),
-                decorationBox = { inner ->
-                    if (query.isEmpty()) {
-                        Text(
-                            text = "Search games",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NxeColors.muted,
+            // Focused page + its neighbours, side by side with a40px peek.
+            GuideTab.entries.forEach { tab ->
+                val d = tab.ordinal - focus
+                if (absD(d) > 2) return@forEach
+                val targetX = NxeLayout.guideOffset(absD(d)) * if (d < 0) -1 else 1
+                val pageX by animateFloatAsState(targetX, tween(300, easing = EaseOutQuad), label = "guideX")
+                val targetScale = NxeLayout.guideScale(absD(d))
+                val pageScale by animateFloatAsState(targetScale, tween(300, easing = EaseOutQuad), label = "guideS")
+                Box(
+                    Modifier
+                        .offset(x = (pageX * k).dp)
+                        .width((NxeLayout.GUIDE_W * k).dp)
+                        .height((NxeLayout.GUIDE_H * k).dp)
+                        .zIndex(20f - absD(d))
+                        .graphicsLayer {
+                            scaleX = innerScaleX.value
+                            scaleY = pageScale
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                        }
+                        .let { base ->
+                            if (d != 0) {
+                                base.clickable {
+                                    NxeSound.playBladeSwitch()
+                                    focus = tab.ordinal
+                                }
+                            } else {
+                                base
+                            }
+                        },
+                ) {
+                    GuidePageBackground(k)
+                    when (tab) {
+                        GuideTab.SEARCH -> SearchPage(k, data, onOpenGame)
+                        GuideTab.RECENT -> RecentPage(k, data, onOpenGame)
+                        GuideTab.DOWNLOADS -> DownloadsPage(k, data, phases, portLabel, onOpenGame)
+                        GuideTab.SETTINGS -> SettingsPage(
+                            k = k,
+                            soundOn = soundOn,
+                            oled = oled,
+                            launcherOn = launcherOn,
+                            onToggleSound = onToggleSound,
+                            onToggleOled = onToggleOled,
+                            onToggleLauncher = onToggleLauncher,
+                            onRefresh = onRefresh,
                         )
                     }
-                    inner()
-                },
-            )
-        }
-
-        if (query.isNotBlank()) {
-            SectionLabel("RESULTS · ${results.size}")
-            if (results.isEmpty()) {
-                Text(
-                    text = "No games match \"$query\".",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NxeColors.muted,
-                )
+                }
             }
-        } else if (recents.isNotEmpty()) {
-            SectionLabel("JUMP BACK IN")
-        }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val rows = if (query.isNotBlank()) results else recents
-            items(rows, key = { it.port.id }) { entry ->
-                GuideRow(entry = entry, onClick = { onOpenEntry(entry) })
-            }
-        }
-
-        if (query.isBlank()) {
-            SectionLabel("SETTINGS")
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // The focused panel: title, clock, A/B legends — the reference's FocusedPanel.
+            // No pointer input here: taps fall through to the page content underneath.
+            Box(
+                Modifier
+                    .width((NxeLayout.GUIDE_W * k).dp)
+                    .height((NxeLayout.GUIDE_H * k).dp)
+                    .zIndex(30f),
             ) {
-                GlassPill(label = "OLED · ${if (oled) "On" else "Off"}", onClick = onToggleOled, accent = oled)
-                GlassPill(label = "Sound · ${if (sound) "On" else "Off"}", onClick = onToggleSound, accent = sound)
-                GlassPill(label = "Refresh", onClick = onRefresh, accent = false)
-                GlassPill(label = "About", onClick = { aboutOpen = true }, accent = false)
+                GuideFocusChrome(k = k, title = GuideTab.entries[focus].label, onClose = onClose)
             }
         }
-        GamepadHintRow(listOf(PadHint("Start", "Guide")))
-    }
-    }
-
-    if (aboutOpen) {
-        AboutDialog(onDismiss = { aboutOpen = false })
     }
 }
 
+private fun absD(d: Int): Int = if (d < 0) -d else d
+
+/** The silver blade face (`nxe_blade_grey.png` stretched to the page). */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = NxeColors.emerald,
+private fun GuidePageBackground(k: Float) {
+    Image(
+        painter = painterResource(R.drawable.nxe_blade_grey),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .width((NxeLayout.GUIDE_W * k).dp)
+            .height((NxeLayout.GUIDE_H * k).dp),
     )
 }
 
+/** Title, live clock and the A/B legends of the focused page. */
 @Composable
-private fun GuideRow(entry: GameEntry, onClick: () -> Unit) {
+private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
+    val palette = NxeColors.palette
+    // Glowing green focus rail around the active page (the "active selection").
+    Box(
+        Modifier
+            .fillMaxSize()
+            .border(
+                width = (3f * k).dp,
+                brush = Brush.verticalGradient(
+                    listOf(palette.emerald.copy(alpha = 0.95f), palette.emerald.copy(alpha = 0.35f)),
+                ),
+                shape = RoundedCornerShape(6f * k.dp),
+            ),
+    )
+    Text(
+        text = title,
+        color = palette.bladeDark,
+        fontFamily = NxeFont,
+        fontSize = (26f * k).sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .offset(x = (20f * k).dp, y = (10f * k).dp)
+            .width((NxeLayout.GUIDE_W - 210f) * k.dp),
+    )
+    val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(1000)
+        }
+    }
+    Text(
+        text = clock.format(now),
+        color = palette.bladeDark,
+        fontFamily = NxeFont,
+        fontSize = (24f * k).sp,
+        maxLines = 1,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .offset(x = (-16f * k).dp, y = (10f * k).dp),
+    )
+    // A/B legends only while a physical gamepad has been used.
+    GamepadHintRow(
+        hints = listOf(PadHint("A", "Select"), PadHint("B", "Close")),
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .offset(x = (18f * k).dp, y = (-38f * k).dp),
+    )
+    Box(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .offset(x = (-18f * k).dp, y = (-34f * k).dp)
+            .clip(RoundedCornerShape(50))
+            .clickable {
+                NxeSound.play("back")
+                onClose()
+            }
+            .background(palette.panel.copy(alpha = 0.8f))
+            .padding(horizontal = (14f * k).dp, vertical = (6f * k).dp),
+    ) {
+        Text(text = "Back", color = Color.White, fontFamily = NxeFont, fontSize = (18f * k).sp)
+    }
+}
+
+// --------------------------------------------------------------------- pages
+
+@Composable
+private fun PageRow(
+    k: Float,
+    label: String,
+    sub: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = NxeColors.palette
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(NxeColors.glass.copy(alpha = 0.85f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .height((36f * k).dp)
+            .clip(RoundedCornerShape((6f * k).dp))
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(listOf(palette.selectGreen, palette.selectGreenDeep))
+                } else {
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                },
+            )
+            .clickable {
+                NxeSound.play("select")
+                onClick()
+            }
+            .padding(horizontal = (12f * k).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .width(38.dp)
-                .height(52.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(NxeColors.glass),
-        ) {
-            AsyncImage(
-                model = entry.coverUrl,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                placeholder = ColorPainter(NxeColors.glass),
-                error = ColorPainter(NxeColors.glass),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
+        Text(
+            text = label,
+            color = if (selected) Color.White else palette.bladeDark,
+            fontFamily = NxeFont,
+            fontSize = (21f * k).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (sub != null) {
             Text(
-                text = entry.port.game,
-                style = MaterialTheme.typography.titleSmall,
-                color = NxeColors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = listOf(entry.typeName, entry.platformName).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = NxeColors.muted,
+                text = sub,
+                color = if (selected) {
+                    Color.White.copy(alpha = 0.9f)
+                } else {
+                    palette.bladeDark.copy(alpha = 0.7f)
+                },
+                fontFamily = NxeFont,
+                fontSize = (17f * k).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -319,35 +352,175 @@ private fun GuideRow(entry: GameEntry, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AboutDialog(onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = NxeColors.glass,
-        title = { Text("About ReNXE", color = NxeColors.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun PageColumn(k: Float, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .offset(x = (23f * k).dp, y = (44f * k).dp)
+            .width((NxeLayout.GUIDE_W - 46f) * k.dp)
+            .height((NxeLayout.GUIDE_H - 88f) * k.dp),
+        verticalArrangement = Arrangement.spacedBy((4f * k).dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SearchPage(k: Float, data: DashboardData, onOpenGame: (GameEntry) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val results = remember(query, data.all) {
+        if (query.isBlank()) {
+            emptyList()
+        } else {
+            val q = query.trim().lowercase()
+            data.all.filter {
+                it.port.game.lowercase().contains(q) ||
+                    it.platformName.lowercase().contains(q)
+            }.take(5)
+        }
+    }
+    PageColumn(k) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height((36f * k).dp)
+                .clip(RoundedCornerShape((6f * k).dp))
+                .background(Color.White.copy(alpha = 0.55f))
+                .clickable {
+                    NxeSound.play("vk_focus")
+                    focusRequester.requestFocus()
+                    keyboard?.show()
+                }
+                .padding(horizontal = (12f * k).dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
                 Text(
-                    text = "Version ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NxeColors.emerald,
-                )
-                Text(
-                    text = "ReNXE is free software under the GPL-3.0 license.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NxeColors.text,
-                )
-                Text(
-                    text = "Game backend derived from kalasyan/recompa (GPL-3.0). " +
-                        "Visual direction inspired by joecons97/Nostalgic-Xenia-Dashboard: " +
-                        "every visual is recreated procedurally and every sound is original — " +
-                        "no Microsoft dashboard assets are included.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NxeColors.muted,
+                    text = "Search the catalog…",
+                    color = NxeColors.palette.bladeDark.copy(alpha = 0.6f),
+                    fontFamily = NxeFont,
+                    fontSize = (20f * k).sp,
                 )
             }
-        },
-        confirmButton = {
-            GlassPill(label = "Close", onClick = onDismiss, accent = false)
-        },
-    )
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                textStyle = TextStyle(
+                    color = NxeColors.palette.bladeDark,
+                    fontFamily = NxeFont,
+                    fontSize = (20f * k).sp,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(NxeColors.palette.selectGreen),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+        }
+        if (results.isEmpty()) {
+            Text(
+                text = if (query.isBlank()) "Type to find a game." else "No matches.",
+                color = NxeColors.palette.bladeDark.copy(alpha = 0.7f),
+                fontFamily = NxeFont,
+                fontSize = (19f * k).sp,
+                modifier = Modifier.padding(top = (6f * k).dp),
+            )
+        }
+        results.forEach { entry ->
+            PageRow(k, entry.port.game, entry.platformName, selected = false) {
+                NxeSound.play("vk_select")
+                onOpenGame(entry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentPage(k: Float, data: DashboardData, onOpenGame: (GameEntry) -> Unit) {
+    PageColumn(k) {
+        if (data.myGames.isEmpty()) {
+            Text(
+                text = "Installed games appear here.",
+                color = NxeColors.palette.bladeDark.copy(alpha = 0.7f),
+                fontFamily = NxeFont,
+                fontSize = (19f * k).sp,
+            )
+        }
+        data.myGames.take(6).forEach { entry ->
+            PageRow(k, entry.port.game, entry.platformName, selected = false) {
+                onOpenGame(entry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadsPage(
+    k: Float,
+    data: DashboardData,
+    phases: Map<String, InstallPhase>,
+    portLabel: (String) -> String,
+    onOpenGame: (GameEntry) -> Unit,
+) {
+    val active = remember(phases) {
+        phases.filterValues { it !is InstallPhase.Idle }.entries.sortedBy { it.key }
+    }
+    PageColumn(k) {
+        if (active.isEmpty() && data.updates.isEmpty()) {
+            Text(
+                text = "Everything is up to date.",
+                color = NxeColors.palette.bladeDark.copy(alpha = 0.7f),
+                fontFamily = NxeFont,
+                fontSize = (19f * k).sp,
+            )
+        }
+        active.forEach { (portId, phase) ->
+            val suffix = when (phase) {
+                is InstallPhase.Downloading ->
+                    phase.progress?.let { "  ${(it * 100).toInt()}%" } ?: ""
+                is InstallPhase.Paused -> "  paused"
+                else -> ""
+            }
+            val entry = data.all.firstOrNull { it.port.id == portId }
+            PageRow(k, portLabel(portId), suffix.ifBlank { "…" }, selected = false) {
+                entry?.let(onOpenGame)
+            }
+        }
+        data.updates.take(3).forEach { update ->
+            PageRow(k, update.entry.port.game, update.newTag, selected = false) {
+                onOpenGame(update.entry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    k: Float,
+    soundOn: Boolean,
+    oled: Boolean,
+    launcherOn: Boolean,
+    onToggleSound: () -> Unit,
+    onToggleOled: () -> Unit,
+    onToggleLauncher: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    PageColumn(k) {
+        PageRow(k, "Sound", if (soundOn) "On" else "Off", selected = soundOn, onClick = onToggleSound)
+        PageRow(
+            k,
+            "Display",
+            if (oled) "OLED black" else "NXE green",
+            selected = false,
+            onClick = onToggleOled,
+        )
+        PageRow(
+            k,
+            "Home Launcher",
+            if (launcherOn) "On" else "Off",
+            selected = false,
+            onClick = onToggleLauncher,
+        )
+        PageRow(k, "Refresh catalog", null, selected = false, onClick = onRefresh)
+    }
 }

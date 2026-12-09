@@ -5,85 +5,139 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.kalasyan.recompa.R
 
 /**
- * The NXE palette: an OLED-black horizon with crisp emerald/glass accents, the base the
- * curved-horizon backdrop and the blades are built on. Pure black keeps AMOLED panels off
- * behind the dashboard, exactly like the console's blades over a dark stage.
+ * The authentic NXE palette, sampled from the real dashboard assets that ship in
+ * `res/drawable-nodpi` (joecons97/Nostalgic-Xenia-Dashboard, ported 1:1):
+ *
+ *  - [skyTop]/[floor] come from `nxe_bg.png` (green sky over a reflective floor),
+ *  - [tileGreen] from `nxe_tile_face.png` (the glossy lime tile face),
+ *  - [panel]/[panelEdge] from `nxe_panel_bg.png` (the navy settings/details panel),
+ *  - [bladeGrey]/[bladeDark] from `nxe_blade_grey.png` / `nxe_blade_dark.png`,
+ *  - [selectGreen] sampled from the highlighted row of the reference screenshot.
+ *
+ * OLED mode ([NxePalette.oled]) replaces the sky/floor with pure black and keeps the
+ * emerald accents crisp; it is an off-by-default Settings toggle — the authentic green
+ * NXE look boots by default.
  */
-object NxeColors {
-    /** The stage: pure black behind the horizon. */
-    val black = Color(0xFF000000)
-    /** Glass panels, blades and cards. */
-    val glass = Color(0xFF101613)
-    /** Hairlines and card borders. */
-    val hairline = Color(0xFF2A352F)
-    /** Focus glow, primary pills, selection. */
-    val emerald = Color(0xFF3DDC84)
-    /** Softer emerald for glows and reflections. */
-    val emeraldDim = Color(0x663DDC84)
-    /** Primary text. */
-    val text = Color(0xFFF1F4F2)
-    /** Secondary text. */
-    val muted = Color(0xFF9AA5A0)
-    /** Good news: installed badges, verified checks. */
-    val positive = Color(0xFF7CE38B)
-    /** Alerts: failed downloads, signature breaks. */
-    val warning = Color(0xFFFFB74D)
+@Immutable
+data class NxePalette(
+    val skyTop: Color,
+    val horizon: Color,
+    val floor: Color,
+    val tileGreen: Color,
+    val tileGreenDeep: Color,
+    val selectGreen: Color,
+    val selectGreenDeep: Color,
+    val panel: Color,
+    val panelEdge: Color,
+    val bladeGrey: Color,
+    val bladeDark: Color,
+    val text: Color,
+    val textDim: Color,
+    val label: Color,
+    val emerald: Color,
+    val warning: Color,
+    val positive: Color,
+    val hairline: Color,
+    val glass: Color,
+    val black: Color,
+)
+
+val NxeLight = NxePalette(
+    skyTop = Color(0xFFA4B33C),
+    horizon = Color(0xFFF4EBE4),
+    floor = Color(0xFF989699),
+    tileGreen = Color(0xFFA4CB1D),
+    tileGreenDeep = Color(0xFF7BB900),
+    selectGreen = Color(0xFF81B03D),
+    selectGreenDeep = Color(0xFF4E7A1E),
+    panel = Color(0xFF273240),
+    panelEdge = Color(0xFF5A6773),
+    bladeGrey = Color(0xFFC1C6C7),
+    bladeDark = Color(0xFF42505E),
+    text = Color.White,
+    textDim = Color(0xFFB9C0C6),
+    label = Color(0xFF42505E),
+    emerald = Color(0xFF8CC63F),
+    warning = Color(0xFFF2C14E),
+    positive = Color(0xFF8CC63F),
+    hairline = Color(0x33FFFFFF),
+    glass = Color(0x33FFFFFF),
+    black = Color.Black,
+)
+
+/** Pure-black stage with the same crisp emerald accents; the off-by-default OLED toggle. */
+val NxeOled = NxeLight.copy(
+    skyTop = Color.Black,
+    horizon = Color.Black,
+    floor = Color.Black,
+    panel = Color(0xFF0A0E12),
+    panelEdge = Color(0xFF2A323B),
+    glass = Color(0x14FFFFFF),
+)
+
+/** Fonts come straight from the repo: `Assets/Resources/NXD.ttf` → `res/font/nxd.ttf`. */
+val NxeFont = FontFamily(Font(R.font.nxd))
+
+/** All NXE text styles, in the dashboard's own type ramp (sizes in reference px × sp). */
+object NxeType {
+    val channel = TextStyle(fontFamily = NxeFont, fontSize = 41.sp, fontWeight = FontWeight.Normal)
+    val title = TextStyle(fontFamily = NxeFont, fontSize = 48.sp, fontWeight = FontWeight.Normal)
+    val tileTitle = TextStyle(fontFamily = NxeFont, fontSize = 42.sp, fontWeight = FontWeight.Normal)
+    val tileSubtitle = TextStyle(fontFamily = NxeFont, fontSize = 30.sp, fontWeight = FontWeight.Normal)
+    val pager = TextStyle(fontFamily = NxeFont, fontSize = 24.sp)
+    val action = TextStyle(fontFamily = NxeFont, fontSize = 24.sp)
+    val guideTab = TextStyle(fontFamily = NxeFont, fontSize = 26.sp)
+    val body = TextStyle(fontFamily = NxeFont, fontSize = 24.sp)
+    val bodySmall = TextStyle(fontFamily = NxeFont, fontSize = 20.sp)
+    val label = TextStyle(fontFamily = NxeFont, fontSize = 18.sp)
 }
 
-private val NxeColorScheme = darkColorScheme(
-    primary = NxeColors.emerald,
-    onPrimary = NxeColors.black,
-    secondary = NxeColors.emerald,
-    onSecondary = NxeColors.black,
-    background = NxeColors.black,
-    onBackground = NxeColors.text,
-    surface = NxeColors.glass,
-    onSurface = NxeColors.text,
-    surfaceVariant = NxeColors.glass,
-    onSurfaceVariant = NxeColors.muted,
-    outline = NxeColors.hairline,
-    error = NxeColors.warning,
-)
-
-private val NxeTypography = Typography(
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
-        fontSize = 26.sp,
-        letterSpacing = 1.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        letterSpacing = 0.8.sp,
-    ),
-)
-
-/** The accent local, so blades and pills can read the emerald without the full scheme. */
-val NxeLocalAccent = staticCompositionLocalOf { NxeColors.emerald }
+val LocalNxePalette = staticCompositionLocalOf { NxeLight }
 
 @Composable
-fun NxeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = NxeColorScheme, typography = NxeTypography) {
-        CompositionLocalProvider(NxeLocalAccent provides NxeColors.emerald, content = content)
+fun NxeTheme(
+    oled: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    // The NXE look is a fixed design; system dark mode does not restyle it (OLED is a
+    // deliberate in-app toggle instead).
+    val palette = if (oled) NxeOled else NxeLight
+    val scheme = darkColorScheme(
+        primary = palette.emerald,
+        background = palette.black,
+        surface = palette.panel,
+        onPrimary = palette.black,
+        onBackground = palette.text,
+        onSurface = palette.text,
+    )
+    CompositionLocalProvider(LocalNxePalette provides palette) {
+        MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
     }
+}
+
+/** Current NXE palette, readable from any composable through [LocalNxePalette]. */
+object NxeColors {
+    val palette: NxePalette
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current
+
+    val muted: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.textDim
+
+    val emerald: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.emerald
+
+    val hairline: Color
+        @Composable @ReadOnlyComposable get() = LocalNxePalette.current.hairline
 }

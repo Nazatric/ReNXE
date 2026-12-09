@@ -16,8 +16,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kalasyan.recompa.data.AppLanguage
 import io.github.kalasyan.recompa.ui.nxe.NxeDashboardScreen
-import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadBus
 import io.github.kalasyan.recompa.ui.nxe.NxeTheme
+import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadBus
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -32,6 +32,16 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // Fullscreen immersive-sticky: the status bar and navigation bar are hidden for
+        // good; a swipe from the edge shows them for a moment, exactly like a console
+        // dashboard. Display cutouts (punch-hole cameras) are reported to the layout.
+        val decorView = window.decorView
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+
         // Prefer the panel's top refresh rate: the dashboard is drawn for 120 FPS.
         // Older or unusual devices simply ignore the hint (never a crash).
         try {
@@ -42,18 +52,15 @@ class MainActivity : ComponentActivity() {
 
         val prefs = (application as RecompaApplication).prefs
         setContent {
-            // Frontend mode hides the system bars; a swipe from the edge shows them for a moment.
-            val frontend by prefs.frontendMode.collectAsStateWithLifecycle()
-            LaunchedEffect(frontend) {
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                if (frontend) {
-                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    controller.hide(WindowInsetsCompat.Type.systemBars())
-                } else {
-                    controller.show(WindowInsetsCompat.Type.systemBars())
-                }
+            // Bars stay hidden even if something re-shows them (e.g. returning from an
+            // installer screen): re-assert immersive mode whenever the window resumes.
+            LaunchedEffect(Unit) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
-            NxeTheme {
+            val oled by prefs.oledHorizon.collectAsStateWithLifecycle()
+            NxeTheme(oled = oled) {
                 NxeDashboardScreen()
             }
         }

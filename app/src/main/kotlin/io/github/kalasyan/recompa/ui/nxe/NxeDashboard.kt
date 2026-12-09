@@ -1,582 +1,626 @@
 package io.github.kalasyan.recompa.ui.nxe
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutQuad
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.RecompaApplication
-import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
-import io.github.kalasyan.recompa.ui.nxe.blade.GameBlade
+import io.github.kalasyan.recompa.ui.nxe.channels.ChannelStack
+import io.github.kalasyan.recompa.ui.nxe.channels.channelSwipe
+import io.github.kalasyan.recompa.ui.nxe.deck.DeckControl
+import io.github.kalasyan.recompa.ui.nxe.deck.DeckItem
+import io.github.kalasyan.recompa.ui.nxe.deck.TileDeck
+import io.github.kalasyan.recompa.ui.nxe.deck.TileDeckController
+import io.github.kalasyan.recompa.ui.nxe.details.GameDetailsModal
 import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadBus
 import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import io.github.kalasyan.recompa.ui.nxe.guide.GuideOverlay
-import io.github.kalasyan.recompa.ui.nxe.carousel.GameCarousel
-import io.github.kalasyan.recompa.ui.nxe.carousel.GlassPill
-import io.github.kalasyan.recompa.ui.nxe.carousel.NxeCarouselController
-import io.github.kalasyan.recompa.ui.nxe.carousel.HeroActionPills
-import io.github.kalasyan.recompa.ui.nxe.channels.CatalogFilters
-import io.github.kalasyan.recompa.ui.nxe.channels.ChannelRail
-import io.github.kalasyan.recompa.ui.nxe.channels.ChannelStrip
-import io.github.kalasyan.recompa.ui.nxe.channels.NxeChannel
-import io.github.kalasyan.recompa.ui.nxe.channels.UpdatesQueue
-import io.github.kalasyan.recompa.ui.nxe.horizon.HorizonCanvas
+import io.github.kalasyan.recompa.ui.nxe.system.SystemSettingsModal
+import io.github.kalasyan.recompa.ui.nxe.toast.NxeToastHost
+import io.github.kalasyan.recompa.ui.nxe.toast.rememberToastState
+import kotlinx.coroutines.delay
+
+private val CHANNEL_TITLES = listOf(
+    "My Games",
+    "Game Store",
+    "Favorites",
+    "Downloads & Updates",
+    "System",
+)
+
+/** A filter inside the Game Store channel (platform/genre folders, NXE-style). */
+private data class StoreFilter(val id: String, val platform: String?, val genre: String?)
 
 /**
- * The NXE dashboard shell: curved horizon, vertical channel rail (portrait: top strip),
- * the 3D game card deck and the glass action pills — landscape-first with a compact
- * portrait layout.100% touch first: controller glyph prompts and DPAD navigation
- * switch in automatically once a physical gamepad sends input (no glyphs before that).
+ * The NXE dashboard root: the green sky + reflective floor, the pegasus channel stack,
+ * joecons97's tile deck, the pager and action legends, the orb button, and the Guide /
+ * Game Details / System Settings overlays — all laid out in reference units scaled to
+ * the surface, with display-cutout and safe-drawing insets so nothing ever sits under
+ * the clock, battery or punch-hole.
  */
 @Composable
-fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
+fun NxeDashboardScreen() {
+    val vm: DashboardViewModel = viewModel()
+    val data by vm.data.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val oled by vm.oledHorizon.collectAsStateWithLifecycle()
+    val soundOn by vm.soundEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as RecompaApplication }
-    val manager = remember(app) { app.installManager }
-    val prefs = remember(app) { app.prefs }
-
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val data by viewModel.data.collectAsStateWithLifecycle()
-    val oled by viewModel.oledHorizon.collectAsStateWithLifecycle()
+    val manager = app.installManager
+    val prefs = app.prefs
     val phases by manager.phases.collectAsStateWithLifecycle()
+    val launcherOn by prefs.frontendMode.collectAsStateWithLifecycle()
+    val downloadStorage by prefs.downloadStorage.collectAsStateWithLifecycle()
 
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    val soundOn by prefs.soundEnabled.collectAsStateWithLifecycle()
+    // Keep NxeSound's master switch in sync with the preference.
+    LaunchedEffect(soundOn) { NxeSound.enabled = soundOn }
 
-    var channel by remember { mutableStateOf(NxeChannel.ALL_GAMES) }
-    var platformFilter by remember { mutableStateOf<String?>(null) }
-    var genreFilter by remember { mutableStateOf<String?>(null) }
-    var focused by remember { mutableStateOf<GameEntry?>(null) }
-    var bladeEntry by remember { mutableStateOf<GameEntry?>(null) }
+    // Coming back from the launcher / another app: refresh installs + stale catalog.
+    LifecycleResumeEffect(manager) {
+        manager.refresh()
+        vm.refreshIfStale()
+        onPauseOrDispose { }
+    }
+
+    // ---------------------------------------------------------------- state
+    var splash by remember { mutableStateOf(true) }
+    var channel by remember { mutableIntStateOf(0) }
+    var storeFilter by remember { mutableStateOf<StoreFilter?>(null) }
+    var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
+    var systemModal by remember { mutableStateOf<String?>(null) }
     var guideOpen by remember { mutableStateOf(false) }
-    val carouselController = remember { NxeCarouselController() }
+    var deckFocus by remember { mutableIntStateOf(0) }
+    val toast = rememberToastState()
+    val deckController = remember { TileDeckController() }
 
-    val selectChannel: (NxeChannel) -> Unit = { next ->
-        if (channel != next) NxeSound.play("ui_channel")
-        channel = next
-        focused = null
-        platformFilter = null
-        genreFilter = null
-    }
-
-    fun openGuide() {
-        if (!guideOpen) {
-            NxeSound.play("ui_guide_open")
-            guideOpen = true
-        }
-    }
-    fun closeGuide() {
-        if (guideOpen) {
-            NxeSound.play("ui_guide_close")
-            guideOpen = false
+    fun goBack() {
+        when {
+            selectedGame != null -> selectedGame = null
+            systemModal != null -> systemModal = null
+            guideOpen -> guideOpen = false
+            storeFilter != null -> {
+                storeFilter = null
+                NxeSound.play("unfold")
+            }
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.refreshIfStale() }
+    fun switchChannel(delta: Int) {
+        val count = CHANNEL_TITLES.size
+        channel = ((channel + delta) % count + count) % count
+        NxeSound.play(if (delta > 0) "channel_up" else "channel_down")
+    }
 
-    // Physical gamepad navigation at the top level: A opens the blade for the focused
-    // card, B closes, Start toggles the Guide, DPAD/L1/R1 drive cards and channels.
-    DisposableEffect(Unit) {
+    fun openDeckItem(item: DeckItem) {
+        when (item) {
+            is DeckItem.Game -> selectedGame = item.entry
+            is DeckItem.Update -> selectedGame = item.update.entry
+            is DeckItem.Download -> selectedGame = item.entry
+            is DeckItem.Folder -> when {
+                item.id == "store:all" -> {
+                    storeFilter = StoreFilter("store:all", null, null)
+                    NxeSound.play("unfold")
+                }
+                item.id == "store:clear" -> {
+                    storeFilter = null
+                    NxeSound.play("unfold")
+                }
+                item.id == "update_all" -> {
+                    manager.updateAll(data.all.map { it.port })
+                    toast.show("Updating all", "${data.updates.size} games")
+                }
+                item.id.startsWith("platform:") -> {
+                    val platform = item.id.removePrefix("platform:")
+                    storeFilter = StoreFilter(item.id, platform, null)
+                    NxeSound.play("unfold")
+                }
+                item.id.startsWith("genre:") -> {
+                    val genre = item.id.removePrefix("genre:")
+                    storeFilter = StoreFilter(item.id, null, genre)
+                    NxeSound.play("unfold")
+                }
+            }
+            is DeckItem.Setting -> systemModal = item.id
+            is DeckItem.Empty -> Unit
+        }
+    }
+
+    fun onDeckControl(item: DeckItem.Download, control: DeckControl) {
+        when (control) {
+            DeckControl.PAUSE -> manager.pause(item.portId)
+            DeckControl.RESUME -> manager.resume(item.portId)
+            DeckControl.CANCEL -> manager.cancelDownload(item.portId)
+        }
+    }
+
+    val deckItems = remember(data, channel, storeFilter, phases) {
+        deckItemsFor(channel, data, storeFilter, phases)
+    }
+    val deckId = "ch$channel:${storeFilter?.id}"
+
+    // Latest-state closures for the gamepad handler.
+    val currentGoBack by rememberUpdatedState(::goBack)
+    val currentSwitch by rememberUpdatedState(::switchChannel)
+    val currentOpenDeck by rememberUpdatedState(::openDeckItem)
+    val currentDeckItems by rememberUpdatedState(deckItems)
+    val currentDeckFocus by rememberUpdatedState(deckFocus)
+
+    LaunchedEffect(Unit) {
         GamepadBus.handler = { keyCode, repeat ->
-            val guide = guideOpen
-            val blade = bladeEntry
             when {
-                keyCode == GamepadBus.BUTTON_START || keyCode == GamepadBus.BUTTON_SELECT -> {
-                    if (!repeat) {
-                        if (guide) closeGuide() else openGuide()
-                    }
+                GamepadBus.isDpadLeft(keyCode) && !repeat -> {
+                    deckController.nudgeBy(-1); true
+                }
+                GamepadBus.isDpadRight(keyCode) && !repeat -> {
+                    deckController.nudgeBy(1); true
+                }
+                GamepadBus.isDpadUp(keyCode) && !repeat -> {
+                    currentSwitch(1); true
+                }
+                GamepadBus.isDpadDown(keyCode) && !repeat -> {
+                    currentSwitch(-1); true
+                }
+                keyCode == GamepadBus.BUTTON_START && !repeat -> {
+                    guideOpen = !guideOpen; true
+                }
+                keyCode == GamepadBus.BUTTON_B && !repeat -> {
+                    currentGoBack(); true
+                }
+                keyCode == GamepadBus.BUTTON_A && !repeat -> {
+                    val item = currentDeckItems.getOrNull(currentDeckFocus)
+                    if (item != null) currentOpenDeck(item)
                     true
-                }
-                keyCode == GamepadBus.BUTTON_B -> when {
-                    blade != null -> {
-                        bladeEntry = null
-                        NxeSound.play("ui_back")
-                        true
-                    }
-                    guide -> {
-                        closeGuide()
-                        true
-                    }
-                    else -> false
-                }
-                keyCode == GamepadBus.BUTTON_A -> when {
-                    guide || blade != null -> false
-                    else -> {
-                        focused?.let { bladeEntry = it }
-                        focused != null
-                    }
-                }
-                keyCode == GamepadBus.BUTTON_L1 || GamepadBus.isDpadUp(keyCode) -> {
-                    if (guide || blade != null) false else {
-                        val index = NxeChannel.entries.indexOf(channel)
-                        if (index > 0) {
-                            selectChannel(NxeChannel.entries[index - 1])
-                            true
-                        } else false
-                    }
-                }
-                keyCode == GamepadBus.BUTTON_R1 || GamepadBus.isDpadDown(keyCode) -> {
-                    if (guide || blade != null) false else {
-                        val index = NxeChannel.entries.indexOf(channel)
-                        if (index < NxeChannel.entries.lastIndex) {
-                            selectChannel(NxeChannel.entries[index + 1])
-                            true
-                        } else false
-                    }
-                }
-                GamepadBus.isDpadLeft(keyCode) -> {
-                    if (guide || blade != null) false else {
-                        carouselController.nudgeBy(-1)
-                        true
-                    }
-                }
-                GamepadBus.isDpadRight(keyCode) -> {
-                    if (guide || blade != null) false else {
-                        carouselController.nudgeBy(1)
-                        true
-                    }
                 }
                 else -> false
             }
         }
-        onDispose { GamepadBus.handler = null }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
+    LaunchedEffect(state) {
+        if (state is DashboardState.Ready || state is DashboardState.Failed) {
+            delay(1500)
+            splash = false
+        }
+    }
+
+    // --------------------------------------------------------------- layout
+    val density = LocalDensity.current
+    var surfaceW by remember { mutableIntStateOf(0) }
+    var surfaceH by remember { mutableIntStateOf(0) }
+    val k = if (surfaceW > 0 && surfaceH > 0) {
+        with(density) { NxeLayout.scale(surfaceW / this.density, surfaceH / this.density) }
+    } else {
+        1f
+    }
+
+    Box(
+        Modifier
             .fillMaxSize()
-            .background(NxeColors.black),
+            .background(Color.Black)
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.union(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                ),
+            )
+            .onSizeChanged {
+                surfaceW = it.width
+                surfaceH = it.height
+            },
     ) {
-        val landscape = maxWidth > maxHeight
-        var tint by remember { mutableStateOf(Color(0xFF0E1C15)) }
-        LaunchedEffect(focused?.coverUrl) {
-            tint = viewModel.coverTint(focused?.coverUrl) ?: Color(0xFF0E1C15)
-        }
-        HorizonCanvas(tint = tint, oled = oled, modifier = Modifier.matchParentSize())
-
-        when (val s = state) {
-            DashboardState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = NxeColors.emerald)
-            }
-
-            is DashboardState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (s.newerCatalog) {
-                            "The catalog was published by a newer version of ReNXE."
-                        } else {
-                            "The catalog could not be reached."
-                        },
-                        color = NxeColors.muted,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = viewModel::refresh) {
-                        Text("Retry", color = NxeColors.emerald)
-                    }
-                }
-            }
-
-            is DashboardState.Ready -> {
-                val onSelectChannel = selectChannel
-                if (landscape) {
-                    Row(Modifier.fillMaxSize()) {
-                        ChannelRail(
-                            selected = channel,
-                            onSelect = onSelectChannel,
-                            modifier = Modifier.width(232.dp),
-                        )
-                        Column(Modifier.weight(1f).fillMaxWidth()) {
-                            DashboardHeader(
-                                channel = channel,
-                                count = channelCount(channel, data, platformFilter, genreFilter),
-                                fromCache = s.fromCache,
-                                oled = oled,
-                                onToggleOled = { viewModel.setOledHorizon(!oled) },
-                                onRefresh = viewModel::refresh,
-                                onGuide = { openGuide() },
-                            )
-                            GamepadHintRow(
-                                hints = dashboardPadHints(),
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                            ChannelBody(
-                                viewModel = viewModel,
-                                manager = manager,
-                                channel = channel,
-                                data = data,
-                                phases = phases,
-                                platformFilter = platformFilter,
-                                genreFilter = genreFilter,
-                                onPlatform = { platformFilter = it },
-                                onGenre = { genreFilter = it },
-                                focused = focused,
-                                onFocusChange = {
-                                    focused = it
-                                    NxeSound.play("ui_focus")
-                                },
-                                onOpenBlade = { bladeEntry = it },
-                                carouselController = carouselController,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
-                        }
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize()) {
-                        ChannelStrip(selected = channel, onSelect = onSelectChannel)
-                        DashboardHeader(
-                            channel = channel,
-                            count = channelCount(channel, data, platformFilter, genreFilter),
-                            fromCache = s.fromCache,
-                            oled = oled,
-                            onToggleOled = { viewModel.setOledHorizon(!oled) },
-                            onRefresh = viewModel::refresh,
-                            onGuide = { openGuide() },
-                        )
-                        GamepadHintRow(
-                            hints = dashboardPadHints(),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        ChannelBody(
-                            viewModel = viewModel,
-                            manager = manager,
-                            channel = channel,
-                            data = data,
-                            phases = phases,
-                            platformFilter = platformFilter,
-                            genreFilter = genreFilter,
-                            onPlatform = { platformFilter = it },
-                            onGenre = { genreFilter = it },
-                            focused = focused,
-                            onFocusChange = {
-                                focused = it
-                                NxeSound.play("ui_focus")
-                            },
-                            onOpenBlade = { bladeEntry = it },
-                            carouselController = carouselController,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Sound toggle follows the Guide setting.
-        LaunchedEffect(soundOn) { NxeSound.enabled = soundOn }
-
-        // Right edge: swipe inward to open the Guide. The right edge stays free of the
-        // system back gesture, and plain taps pass through to the cards underneath.
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(28.dp)
-                .fillMaxHeight()
-                .pointerInput(Unit) {
-                    var accumulatedX = 0f
-                    var accumulatedY = 0f
-                    var decided = false
-                    detectDragGestures(onDrag = { change, drag ->
-                        change.consume()
-                        if (decided) return@detectDragGestures
-                        accumulatedX += drag.x
-                        accumulatedY += drag.y
-                        when {
-                            kotlin.math.abs(accumulatedY) > 60f -> decided = true
-                            accumulatedX <= -70f -> {
-                                decided = true
-                                openGuide()
-                            }
-                        }
-                    })
-                },
-        )
-
-        GuideOverlay(
-            open = guideOpen,
-            data = data,
-            oled = oled,
-            sound = soundOn,
-            landscape = landscape,
-            onClose = { closeGuide() },
-            onToggleOled = { viewModel.setOledHorizon(!oled) },
-            onToggleSound = { prefs.setSoundEnabled(!soundOn) },
-            onRefresh = viewModel::refresh,
-            onOpenEntry = { bladeEntry = it },
-        )
-
-        // The Game Blade slides over everything when the focused hero card is tapped.
-        bladeEntry?.let { entry ->
-            GameBlade(
-                entry = entry,
-                favorite = entry.port.id in favorites,
-                onFavorite = { viewModel.toggleFavorite(entry.port.id) },
-                onClose = { bladeEntry = null },
-                panelFraction = if (landscape) 0.64f else 0.95f,
+        // ---------------------------------------------------------- background
+        if (oled) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else {
+            Image(
+                painter = painterResource(R.drawable.nxe_bg),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
-    }
-}
 
-/** The controller hint row shown once a physical gamepad has been used. */
-private fun dashboardPadHints(): List<PadHint> = listOf(
-    PadHint("A", "Open"),
-    PadHint("\u2190\u2192", "Cards"),
-    PadHint("\u2191\u2193", "Channels"),
-    PadHint("Start", "Guide"),
-    PadHint("B", "Back"),
-)
+        // --------------------------------------------- gestures + main content
+        Box(
+            Modifier
+                .fillMaxSize()
+                .channelSwipe(
+                    enabled = selectedGame == null && systemModal == null && !guideOpen,
+                    onUp = { switchChannel(1) },
+                    onDown = { switchChannel(-1) },
+                ),
+        ) {
+            // -------------------------------------------------- channel stack
+            ChannelStack(
+                titles = CHANNEL_TITLES,
+                active = channel,
+                k = k,
+                onSwitch = { index ->
+                    val count = CHANNEL_TITLES.size
+                    var delta = (index - channel + count) % count
+                    if (delta > count / 2) delta -= count
+                    if (delta != 0) switchChannel(delta)
+                },
+            )
 
-private fun channelCount(
-    channel: NxeChannel,
-    data: DashboardData,
-    platform: String?,
-    genre: String?,
-): Int = when (channel) {
-    NxeChannel.MY_GAMES -> data.myGames.size
-    NxeChannel.ALL_GAMES -> data.all.count { entry ->
-        (platform == null || platform in entry.port.platforms) &&
-            (genre == null || genre in entry.port.genres)
-    }
-    NxeChannel.FAVORITES -> data.favorites.size
-    NxeChannel.UPDATES -> data.updates.size
-}
+            // ------------------------------------------------------- tile deck
+            TileDeck(
+                items = deckItems,
+                k = k,
+                deckId = deckId,
+                onOpen = { openDeckItem(it) },
+                onFocusChange = { deckFocus = it },
+                onControl = { item, control -> onDeckControl(item, control) },
+                controller = deckController,
+                gesturesEnabled = selectedGame == null && systemModal == null && !guideOpen,
+            )
 
-@Composable
-private fun ChannelBody(
-    viewModel: DashboardViewModel,
-    manager: InstallManager,
-    channel: NxeChannel,
-    data: DashboardData,
-    phases: Map<String, InstallPhase>,
-    platformFilter: String?,
-    genreFilter: String?,
-    onPlatform: (String?) -> Unit,
-    onGenre: (String?) -> Unit,
-    focused: GameEntry?,
-    onFocusChange: (GameEntry) -> Unit,
-    onOpenBlade: (GameEntry) -> Unit,
-    carouselController: NxeCarouselController,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val app = remember(context) { context.applicationContext as RecompaApplication }
-    val prefs = remember(app) { app.prefs }
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-
-    val install: (GameEntry) -> Unit = { entry ->
-        val port = entry.port
-        (port.versions.firstOrNull() ?: port.recommendedFork)?.let { fork ->
-            manager.install(port, fork)
-        }
-    }
-    val play: (GameEntry) -> Unit = { entry ->
-        val port = entry.port
-        val fork = manager.installedFork(port) ?: port.recommendedFork
-        val intent = fork?.let { manager.launchIntent(port, it) }
-        if (intent != null) {
-            context.startActivity(intent)
-            prefs.markPlayed(port.id)
-        }
-    }
-
-    when (channel) {
-        NxeChannel.UPDATES -> UpdatesQueue(
-            data = data,
-            phases = phases,
-            portLabel = manager::label,
-            onUpdate = install,
-            onUpdateAll = { manager.updateAll(data.all.map { it.port }) },
-            onPause = manager::pause,
-            onResume = manager::resume,
-            onCancel = manager::cancelDownload,
-            modifier = modifier,
-        )
-
-        else -> {
-            val entries = when (channel) {
-                NxeChannel.MY_GAMES -> data.myGames
-                NxeChannel.FAVORITES -> data.favorites
-                else -> data.all.filter { entry ->
-                    (platformFilter == null || platformFilter in entry.port.platforms) &&
-                        (genreFilter == null || genreFilter in entry.port.genres)
-                }
-            }
-            Column(modifier) {
-                if (channel == NxeChannel.ALL_GAMES) {
-                    CatalogFilters(
-                        data = data,
-                        platform = platformFilter,
-                        genre = genreFilter,
-                        onPlatform = onPlatform,
-                        onGenre = onGenre,
-                    )
-                }
-                Box(
+            // Empty-channel hint.
+            if (deckItems.isEmpty()) {
+                Text(
+                    text = emptyHint(channel, storeFilter),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontFamily = NxeFont,
+                    fontSize = (26f * k).sp,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (entries.isEmpty()) {
-                        Text(
-                            text = emptyHint(channel, platformFilter, genreFilter),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NxeColors.muted,
-                        )
-                    } else {
-                        key(channel, platformFilter, genreFilter) {
-                            GameCarousel(
-                                entries = entries,
-                                onHeroTap = onOpenBlade,
-                                onFocusChange = onFocusChange,
-                                controller = carouselController,
-                            )
-                        }
-                    }
-                }
-                val phase = focused?.let { phases[it.port.id] }
-                HeroActionPills(
-                    entry = focused,
-                    phase = phase,
-                    favorite = focused != null && focused.port.id in favorites,
-                    onInstall = { focused?.let(install) },
-                    onPlay = { focused?.let(play) },
-                    onAllow = { context.nxeStartSafely(manager.unknownSourcesSettingsIntent()) },
-                    onPause = { focused?.let { manager.pause(it.port.id) } },
-                    onResume = { focused?.let { manager.resume(it.port.id) } },
-                    onUninstallToReinstall = {
-                        focused?.let { entry ->
-                            manager.uninstallToReinstall(entry.port)?.let(context::nxeStartSafely)
-                        }
-                    },
-                    onFavorite = { focused?.let { viewModel.toggleFavorite(it.port.id) } },
+                        .offset(x = (NxeLayout.DECK_LEFT * k).dp, y = ((NxeLayout.TILE_CENTER - 20f) * k).dp),
                 )
             }
+
+            // ---------------------------------------------------------- pager
+            Text(
+                text = if (deckItems.isEmpty()) {
+                    "0 of 0"
+                } else {
+                    "${deckFocus + 1} of ${deckItems.size}"
+                },
+                color = Color.White,
+                fontFamily = NxeFont,
+                fontSize = (24f * k).sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (NxeLayout.PAGER_LEFT * k).dp, y = (-NxeLayout.PAGER_BOTTOM * k).dp),
+            )
+
+            // ---------------------------------------------------- actions bar
+            GamepadHintRow(
+                hints = listOf(PadHint("A", "Select"), PadHint("B", "Back"), PadHint("X", "Pin")),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (NxeLayout.ACTIONS_INSET * k).dp, y = (-34f * k).dp),
+            )
+
+            // ------------------------------------------------------ orb button
+            OrbButton(k = k, onClick = { guideOpen = true })
+
+            // Right-edge swipe opens the Guide — a thin strip above the deck, so the
+            // deck keeps every other touch.
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width((26f * k).dp)
+                    .fillMaxHeight()
+                    .pointerInput(selectedGame, systemModal, guideOpen) {
+                        if (selectedGame != null || systemModal != null || guideOpen) return@pointerInput
+                        var startX = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { startX = it.x },
+                            onDrag = { change, dragAmount ->
+                                val edge = 40f * with(density) { density.density }
+                                if (startX >= size.width - edge && dragAmount < -10f) {
+                                    guideOpen = true
+                                    change.consume()
+                                }
+                            },
+                        )
+                    },
+            )
         }
-    }
-}
 
-private fun emptyHint(channel: NxeChannel, platform: String?, genre: String?): String = when {
-    channel == NxeChannel.MY_GAMES -> "No games installed yet.\nPick one from All Games."
-    channel == NxeChannel.FAVORITES -> "No favorites yet.\nTap Favorite on any game."
-    platform != null || genre != null -> "No games match these filters."
-    else -> "The catalog is empty."
-}
-
-@Composable
-private fun DashboardHeader(
-    channel: NxeChannel,
-    count: Int,
-    fromCache: Boolean,
-    oled: Boolean,
-    onToggleOled: () -> Unit,
-    onRefresh: () -> Unit,
-    onGuide: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "ReNXE",
-            color = NxeColors.emerald,
-            style = MaterialTheme.typography.headlineSmall,
+        // ---------------------------------------------------------- overlays
+        selectedGame?.let { entry ->
+            val favorite = entry.port.id in data.favorites
+            GameDetailsModal(
+                entry = entry,
+                favorite = favorite,
+                k = k,
+                toast = toast,
+                onFavorite = { vm.toggleFavorite(entry.port.id) },
+                onClose = { selectedGame = null },
+            )
+        }
+        systemModal?.let { row ->
+            SystemSettingsModal(
+                initialRow = row,
+                k = k,
+                soundOn = soundOn,
+                oled = oled,
+                launcherOn = launcherOn,
+                downloadStorage = downloadStorage,
+                onToggleSound = { vm.setSoundEnabled(!soundOn) },
+                onToggleOled = { vm.setOledHorizon(!oled) },
+                onToggleLauncher = { prefs.setFrontendMode(!launcherOn) },
+                onSetStorage = { prefs.setDownloadStorage(it) },
+                onRefresh = { vm.refresh() },
+                onClose = { systemModal = null },
+            )
+        }
+        GuideOverlay(
+            open = guideOpen,
+            k = k,
+            data = data,
+            phases = phases,
+            portLabel = { id -> manager.label(id) },
+            soundOn = soundOn,
+            oled = oled,
+            launcherOn = launcherOn,
+            onToggleSound = { vm.setSoundEnabled(!soundOn) },
+            onToggleOled = { vm.setOledHorizon(!oled) },
+            onToggleLauncher = { prefs.setFrontendMode(!launcherOn) },
+            onRefresh = { vm.refresh() },
+            onOpenGame = { entry ->
+                guideOpen = false
+                selectedGame = entry
+            },
+            onClose = { guideOpen = false },
         )
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(
-                text = channel.label,
-                color = NxeColors.text,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = "$count ${if (count == 1) "game" else "games"}" + if (fromCache) " · offline" else "",
-                color = NxeColors.muted,
-                style = MaterialTheme.typography.labelSmall,
-            )
+
+        // Toast sits above every overlay.
+        NxeToastHost(state = toast, scale = k, modifier = Modifier.zIndex(96f))
+
+        // ------------------------------------------------------ boot splash
+        if (splash) {
+            BootSplash()
         }
-        Spacer(Modifier.weight(1f))
-        GlassPill(label = "Guide", onClick = onGuide, accent = false)
-        Spacer(Modifier.width(8.dp))
-        TopToggle(label = "OLED", on = oled, onClick = onToggleOled)
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Default.Refresh, contentDescription = "Refresh catalog", tint = NxeColors.emerald)
+
+        // Catalog failure: a real retry path (no stubs).
+        if (state is DashboardState.Failed && !splash) {
+            CatalogFailed(
+                newer = (state as DashboardState.Failed).newerCatalog,
+                k = k,
+                onRetry = { vm.refresh() },
+            )
         }
     }
+
+    // System back closes the topmost layer.
+    BackHandler(
+        enabled = selectedGame != null || systemModal != null || guideOpen || storeFilter != null,
+    ) { goBack() }
 }
 
-/** A small glass toggle used in the top bar (OLED horizon, and later Guide settings). */
+private fun deckItemsFor(
+    channel: Int,
+    data: DashboardData,
+    storeFilter: StoreFilter?,
+    phases: Map<String, InstallPhase>,
+): List<DeckItem> = when (channel) {
+    0 -> data.myGames.map { DeckItem.Game(it) }
+    1 -> {
+        if (storeFilter == null) {
+            val folders = mutableListOf<DeckItem.Folder>()
+            folders += DeckItem.Folder(
+                id = "store:all",
+                label = "All Games",
+                sub = "${data.all.size} games",
+                iconRes = R.drawable.nxe_icon_gamelib,
+                accent = true,
+            )
+            data.all.groupingBy { it.port.originalPlatform }.eachCount()
+                .entries.sortedBy { it.key }
+                .forEach { (platformId, count) ->
+                    folders += DeckItem.Folder(
+                        id = "platform:$platformId",
+                        label = data.platformNames[platformId] ?: platformId,
+                        sub = "$count games",
+                        iconRes = R.drawable.nxe_ico_game,
+                    )
+                }
+            data.genreCounts.forEach { (genre, count) ->
+                folders += DeckItem.Folder(
+                    id = "genre:$genre",
+                    label = genre.replaceFirstChar { it.uppercase() },
+                    sub = "$count games",
+                    iconRes = R.drawable.nxe_disc,
+                )
+            }
+            folders
+        } else {
+            listOf(
+                DeckItem.Folder(
+                    id = "store:clear",
+                    label = "All Groups",
+                    sub = "back",
+                    iconRes = R.drawable.nxe_btn_disc,
+                ),
+            ) + data.all.filter { entry ->
+                (storeFilter.platform == null || entry.port.originalPlatform == storeFilter.platform) &&
+                    (storeFilter.genre == null || entry.port.genres.contains(storeFilter.genre))
+            }.map { DeckItem.Game(it) }
+        }
+    }
+    2 -> data.favorites.map { DeckItem.Game(it) }
+    3 -> {
+        val active = phases.filterValues { it !is InstallPhase.Idle }
+            .entries.sortedBy { it.key }
+        val downloads = active.mapNotNull { (portId, phase) ->
+            val entry = data.all.firstOrNull { it.port.id == portId } ?: return@mapNotNull null
+            DeckItem.Download(entry = entry, portId = portId, phase = phase)
+        }
+        val updates = data.updates.map { DeckItem.Update(it) }
+        buildList {
+            if (data.updates.isNotEmpty()) {
+                add(
+                    DeckItem.Folder(
+                        id = "update_all",
+                        label = "Update All",
+                        sub = "${data.updates.size} ready",
+                        iconRes = R.drawable.nxe_btn_install,
+                        accent = true,
+                    ),
+                )
+            }
+            addAll(downloads)
+            addAll(updates)
+        }
+    }
+    else -> listOf(
+        DeckItem.Setting("audio", "Audio", null, R.drawable.nxe_ctl_volume),
+        DeckItem.Setting("storage", "Download Storage", null, R.drawable.nxe_ico_hd),
+        DeckItem.Setting("launcher", "Home Launcher", null, R.drawable.nxe_ico_pc),
+        DeckItem.Setting("display", "Display", null, R.drawable.nxe_ico_game),
+        DeckItem.Setting("refresh", "Refresh Catalog", null, R.drawable.nxe_shuffle),
+        DeckItem.Setting("about", "About / Credits", null, R.drawable.nxe_logo),
+    )
+}
+
+private fun emptyHint(channel: Int, filter: StoreFilter?): String = when {
+    filter != null -> "No games in this group."
+    channel == 0 -> "No installed games yet — grab some from the Game Store."
+    channel == 2 -> "Pin games to Favorites from their details page."
+    channel == 3 -> "All games are up to date."
+    else -> "Nothing here yet."
+}
+
+/** The Xbox orb bottom-right — one tap opens the Guide. */
 @Composable
-private fun TopToggle(label: String, on: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+private fun OrbButton(k: Float, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(NxeColors.glass.copy(alpha = 0.9f))
-            .border(
-                width = 1.dp,
-                color = if (on) NxeColors.emerald else NxeColors.hairline,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier
+            .align(Alignment.BottomEnd)
+            .offset(x = (-40f * k).dp, y = (-56f * k).dp)
+            .size((72f * k).dp)
+            .clip(RoundedCornerShape(50))
+            .clickable {
+                NxeSound.play("select")
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (on) NxeColors.emerald else NxeColors.muted,
+        Image(
+            painter = painterResource(R.drawable.nxe_sphere_highlight),
+            contentDescription = "Guide",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Image(
+            painter = painterResource(R.drawable.nxe_logo),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size((44f * k).dp),
         )
     }
 }
 
-private fun Context.nxeStartSafely(intent: Intent) {
-    try {
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
-        // Nothing to open: the action simply does nothing on this device.
+/** Boot screen: the authentic NXE dashboard photo, fading into the live one. */
+@Composable
+private fun BootSplash() {
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        alpha.snapTo(1f)
+        delay(500)
+        alpha.animateTo(0f, tween(1000, easing = EaseOutQuad))
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(99f)
+            .background(Color.Black.copy(alpha = alpha.value))
+            // Absorb touches while the dashboard fades in.
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Image(
+            painter = painterResource(R.drawable.nxe_boot),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().alpha(alpha.value),
+        )
+    }
+}
+
+/** Catalog failure overlay with a real retry. */
+@Composable
+private fun CatalogFailed(newer: Boolean, k: Float, onRetry: () -> Unit) {
+    val palette = NxeColors.palette
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(95f)
+            .background(Color.Black.copy(alpha = 0.82f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy((14f * k).dp),
+        ) {
+            Text(
+                text = if (newer) {
+                    "The catalog format is newer than this build."
+                } else {
+                    "Couldn't reach the Recompa catalog."
+                },
+                color = palette.text,
+                fontFamily = NxeFont,
+                fontSize = (26f * k).sp,
+                maxLines = 3,
+            )
+            Text(
+                text = "Installed games and downloads keep working offline.",
+                color = palette.textDim,
+                fontFamily = NxeFont,
+                fontSize = (18f * k).sp,
+            )
+            NxeButton(label = "Retry", onClick = onRetry, k = k)
+        }
     }
 }

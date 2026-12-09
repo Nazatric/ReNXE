@@ -29,6 +29,32 @@ class UserPrefs(private val context: Context) {
     private val _updateNotifications = MutableStateFlow(prefs.getBoolean(NOTIFY, true))
     val updateNotifications: StateFlow<Boolean> = _updateNotifications.asStateFlow()
 
+    private val _oledHorizon = MutableStateFlow(prefs.getBoolean(OLED_HORIZON, false))
+    /** The OLED pure-black horizon mode: `#000000` stage with crisp emerald/glass accents. */
+    val oledHorizon: StateFlow<Boolean> = _oledHorizon.asStateFlow()
+
+    fun setOledHorizon(enabled: Boolean) {
+        prefs.edit().putBoolean(OLED_HORIZON, enabled).apply()
+        _oledHorizon.value = enabled
+    }
+
+    private val _playedAt = MutableStateFlow(readPlayedAt())
+    /** When each port was last launched (`portId` -> epoch millis), for My Games ordering. */
+    val playedAt: StateFlow<Map<String, Long>> = _playedAt.asStateFlow()
+
+    fun markPlayed(portId: String) {
+        val updated = _playedAt.value + (portId to System.currentTimeMillis())
+        prefs.edit().putStringSet(PLAYED_AT, updated.map { (id, at) -> "$id=$at" }.toSet()).apply()
+        _playedAt.value = updated
+    }
+
+    private fun readPlayedAt(): Map<String, Long> =
+        prefs.getStringSet(PLAYED_AT, emptySet()).orEmpty().mapNotNull { entry ->
+            val id = entry.substringBeforeLast('=', "")
+            val at = entry.substringAfterLast('=').toLongOrNull()
+            if (id.isNotEmpty() && at != null) id to at else null
+        }.toMap()
+
     private val _downloadStorage = MutableStateFlow(StorageChoice.fromId(prefs.getString(STORAGE, null)) ?: StorageChoice.INTERNAL)
 
     /** Where downloads go unless a port has its own choice. */
@@ -153,6 +179,8 @@ class UserPrefs(private val context: Context) {
         const val PORT_STORAGE = "port_download_storage"
         const val ASKED_NOTIFY = "asked_notification_permission"
         const val SIG_NOTIFIED = "signature_notified"
+        const val OLED_HORIZON = "oled_horizon"
+        const val PLAYED_AT = "played_at"
         const val LAST_CATALOG_CHECK = "last_catalog_check"
         const val CATALOG_ETAG = "catalog_etag"
     }

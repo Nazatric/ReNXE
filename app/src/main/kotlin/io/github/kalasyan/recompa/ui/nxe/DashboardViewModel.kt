@@ -1,54 +1,83 @@
 package io.github.kalasyan.recompa.ui.nxe
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kalasyan.recompa.RecompaApplication
 import io.github.kalasyan.recompa.core.catalog.CatalogIndex
+import io.github.kalasyan.recompa.core.catalog.Genres
 import io.github.kalasyan.recompa.core.catalog.Port
 import io.github.kalasyan.recompa.core.catalog.UnsupportedCatalogException
+import io.github.kalasyan.recompa.core.install.PortStatus
 import io.github.kalasyan.recompa.core.net.CatalogRefresh
 import io.github.kalasyan.recompa.core.net.Servers
 import io.github.kalasyan.recompa.data.CatalogRefreshResult
 import io.github.kalasyan.recompa.data.CatalogRepository
 import io.github.kalasyan.recompa.data.CatalogSource
+import io.github.kalasyan.recompa.data.CoverTint
+import io.github.kalasyan.recompa.install.PendingUpdate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.random.Random
 
-/** What the dashboard shows: one native game per row, from the live Recompa catalog. */
+/** One game as the dashboard shows it: immutable so the deck never recomposes for nothing. */
+@Immutable
 data class GameEntry(
     val port: Port,
     val platformName: String,
     val typeName: String,
     val coverUrl: String?,
+    /** Install state of the best build on this device, recomputed whenever installs change. */
+    val status: PortStatus,
+)
+
+/** Updates and queue rows for the Updates & Queue channel. */
+@Immutable
+data class UpdateEntry(
+    val entry: GameEntry,
+    /** The version installed now, when the catalog knows it. */
+    val installedTag: String?,
+    /** The version waiting to install. */
+    val newTag: String?,
+)
+
+/** Everything the channels render, rebuilt whenever catalog, installs or favorites change. */
+@Immutable
+data class DashboardData(
+    val all: List<GameEntry> = emptyList(),
+    val myGames: List<GameEntry> = emptyList(),
+    val favorites: List<GameEntry> = emptyList(),
+    val updates: List<UpdateEntry> = emptyList(),
+    /** Platform id to display name, for the All Games filter pills. */
+    val platformNames: Map<String, String> = emptyMap(),
+    /** Genre id to how many games carry it, for the All Games filter pills. */
+    val genreCounts: List<Pair<String, Int>> = emptyList(),
 )
 
 sealed interface DashboardState {
     data object Loading : DashboardState
-
-    data class Ready(
-        val games: List<GameEntry>,
-        val fromCache: Boolean,
-        val platformNames: Map<String, String>,
-    ) : DashboardState
-
+    data class Ready(val fromCache: Boolean) : DashboardState
     data class Failed(val newerCatalog: Boolean) : DashboardState
 }
 
 /**
  * Loads the live Recompa catalog through [CatalogRepository] — which strips every non-game
- * entry (tools, drivers, emulators) on ingestion — and publishes it as the games list. The
- * list is cached on disk, so it opens offline, and re-checked when stale with its ETag.
+ * entry (tools, drivers, emulators) on ingestion — and derives the four NXE channels from
+ * it plus install state, favorites and play history. The catalog is cached on disk, so the
+ * dashboard opens offline, and re-checked when stale with its ETag.
  */
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as RecompaApplication
     private val prefs = app.prefs
+    private val manager = app.installManager
     private val repository = CatalogRepository(
         catalogUrls = prefs.servers(Servers.CATALOG),
         cacheFile = File(application.filesDir, "catalog/index.json"),
@@ -57,10 +86,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow<DashboardState>(DashboardState.Loading)
     val state: StateFlow<DashboardState> = _state.asStateFlow()
 
-    private val _favorites = prefs.favorites
-    val favorites: StateFlow<Set<String>> = _favorites
+    private val _data = MutableStateFlow(DashboardData())
+    val data: StateFlow<DashboardData> = _data
 
+    val favorites: StateFlow<Set<String>> = prefs.favorites
+    val oledHorizon: StateFlow<Boolean> = prefs.oledHorizon
+    val playedAt: StateFlow<Map<String, Long>> = prefs.playedAt
+
+    private var index: CatalogIndex? = null
     private var loadJob: Job? = null
+    private var recalcJob: Job? = null
+    private var observed = false
 
     init {
         refresh()
@@ -68,7 +104,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleFavorite(portId: String) = prefs.toggleFavorite(portId)
 
-    /** Full reload from network or cache; a failure keeps whatever is on screen. */
+    fun setOledHorizon(enabled: Boolean) = prefs.setOledHorizon(enabled)
+
+    fun markPlayed(portId: String) = prefs.markPlayed(portId)
+
+    /** The horizon's sky tint for [coverUrl], sampled from the cover art itself. */
+    suspend fun coverTint(coverUrl: String?) = CoverTint.sample(coverUrl)
+
     fun refresh() {
         if (loadJob?.isActive == true) return
         if (_state.value !is DashboardState.Ready) _state.value = DashboardState.Loading
@@ -80,7 +122,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     prefs.catalogEtag = catalog.etag
                     prefs.saveServers(catalog.index.servers, catalog.index.feedbackUrl)
                 }
-                _state.value = ready(catalog.index, fromCache = catalog.source == CatalogSource.CACHE)
+                index = catalog.index
+                observeChanges()
+                recalc()
+                _state.value = DashboardState.Ready(fromCache = catalog.source == CatalogSource.CACHE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnsupportedCatalogException) {
@@ -106,25 +151,69 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     val catalog = result.catalog
                     prefs.catalogEtag = catalog.etag
                     prefs.saveServers(catalog.index.servers, catalog.index.feedbackUrl)
-                    _state.value = ready(catalog.index, fromCache = false)
+                    index = catalog.index
+                    recalc()
+                    _state.value = DashboardState.Ready(fromCache = false)
                 }
             }
         }
     }
 
-    private fun ready(index: CatalogIndex, fromCache: Boolean): DashboardState.Ready {
-        val platformNames = index.platforms.associate { it.id to it.name }
-        val games = index.ports
-            .sortedBy { (it.sortName ?: it.game).lowercase() }
-            .map { port ->
-                GameEntry(
-                    port = port,
-                    platformName = platformNames[port.originalPlatform] ?: port.originalPlatform,
-                    typeName = typeNameOf(port.type),
-                    coverUrl = port.art?.covers?.firstOrNull() ?: port.media?.icon,
-                )
-            }
-        return DashboardState.Ready(games, fromCache, platformNames)
+    /** Rebuilds the channels when favorites, install state or play history change. */
+    private fun observeChanges() {
+        if (observed) return
+        observed = true
+        viewModelScope.launch { prefs.favorites.collect { recalc() } }
+        viewModelScope.launch { manager.revision.collect { recalc() } }
+        viewModelScope.launch { prefs.playedAt.collect { recalc() } }
+    }
+
+    private fun recalc() {
+        val catalog = index ?: return
+        recalcJob?.cancel()
+        recalcJob = viewModelScope.launch {
+            val built = withContext(Dispatchers.IO) { buildData(catalog) }
+            _data.value = built
+        }
+    }
+
+    private fun buildData(catalog: CatalogIndex): DashboardData {
+        val platformNames = catalog.platforms.associate { it.id to it.name }
+        val played = prefs.playedAt.value
+        val entries = catalog.ports.map { port ->
+            GameEntry(
+                port = port,
+                platformName = platformNames[port.originalPlatform] ?: port.originalPlatform,
+                typeName = typeNameOf(port.type),
+                coverUrl = port.art?.covers?.firstOrNull() ?: port.media?.icon,
+                status = manager.status(port),
+            )
+        }
+        val byName = compareBy<GameEntry> { (it.port.sortName ?: it.port.game).lowercase() }
+        val all = entries.sortedWith(byName)
+        val pending: List<PendingUpdate> = manager.pendingUpdates(catalog.ports)
+        val updates = pending.mapNotNull { update ->
+            val entry = entries.firstOrNull { it.port.id == update.port.id } ?: return@mapNotNull null
+            UpdateEntry(
+                entry = entry,
+                installedTag = manager.installedTag(update.port, update.fork),
+                newTag = update.fork.release?.tag,
+            )
+        }
+        val genreCounts = catalog.ports.flatMap { it.genres.distinct() }
+            .groupingBy { it }.eachCount()
+            .entries
+            .sortedBy { Genres.ALL.indexOf(it.key).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+            .map { it.key to it.value }
+        return DashboardData(
+            all = all,
+            myGames = entries.filter { it.status.installed }
+                .sortedWith(compareByDescending<GameEntry> { played[it.port.id] ?: 0L }.then(byName)),
+            favorites = entries.filter { it.port.id in prefs.favorites.value }.sortedWith(byName),
+            updates = updates,
+            platformNames = platformNames,
+            genreCounts = genreCounts,
+        )
     }
 
     private fun typeNameOf(type: String): String = when (type) {

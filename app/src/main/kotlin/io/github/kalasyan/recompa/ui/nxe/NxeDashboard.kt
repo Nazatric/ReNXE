@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,14 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kalasyan.recompa.RecompaApplication
 import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.InstallPhase
+import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import io.github.kalasyan.recompa.ui.nxe.blade.GameBlade
+import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadBus
+import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
+import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
+import io.github.kalasyan.recompa.ui.nxe.guide.GuideOverlay
 import io.github.kalasyan.recompa.ui.nxe.carousel.GameCarousel
+import io.github.kalasyan.recompa.ui.nxe.carousel.NxeCarouselController
 import io.github.kalasyan.recompa.ui.nxe.carousel.HeroActionPills
 import io.github.kalasyan.recompa.ui.nxe.channels.CatalogFilters
 import io.github.kalasyan.recompa.ui.nxe.channels.ChannelRail
@@ -56,13 +66,15 @@ import io.github.kalasyan.recompa.ui.nxe.horizon.HorizonCanvas
 /**
  * The NXE dashboard shell: curved horizon, vertical channel rail (portrait: top strip),
  * the 3D game card deck and the glass action pills — landscape-first with a compact
- * portrait layout,100% touch, gamepad auto-switching arrives in Milestone 4.
+ * portrait layout.100% touch first: controller glyph prompts and DPAD navigation
+ * switch in automatically once a physical gamepad sends input (no glyphs before that).
  */
 @Composable
 fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as RecompaApplication }
     val manager = remember(app) { app.installManager }
+    val prefs = remember(app) { app.prefs }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val data by viewModel.data.collectAsStateWithLifecycle()
@@ -70,14 +82,106 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
     val phases by manager.phases.collectAsStateWithLifecycle()
 
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val soundOn by prefs.soundEnabled.collectAsStateWithLifecycle()
 
     var channel by remember { mutableStateOf(NxeChannel.ALL_GAMES) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
     var genreFilter by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf<GameEntry?>(null) }
     var bladeEntry by remember { mutableStateOf<GameEntry?>(null) }
+    var guideOpen by remember { mutableStateOf(false) }
+    val carouselController = remember { NxeCarouselController() }
+
+    val selectChannel: (NxeChannel) -> Unit = { next ->
+        if (channel != next) NxeSound.play("ui_channel")
+        channel = next
+        focused = null
+        platformFilter = null
+        genreFilter = null
+    }
+
+    fun openGuide() {
+        if (!guideOpen) {
+            NxeSound.play("ui_guide_open")
+            guideOpen = true
+        }
+    }
+    fun closeGuide() {
+        if (guideOpen) {
+            NxeSound.play("ui_guide_close")
+            guideOpen = false
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.refreshIfStale() }
+
+    // Physical gamepad navigation at the top level: A opens the blade for the focused
+    // card, B closes, Start toggles the Guide, DPAD/L1/R1 drive cards and channels.
+    DisposableEffect(Unit) {
+        GamepadBus.handler = { keyCode, repeat ->
+            val guide = guideOpen
+            val blade = bladeEntry
+            when {
+                keyCode == GamepadBus.BUTTON_START || keyCode == GamepadBus.BUTTON_SELECT -> {
+                    if (!repeat) {
+                        if (guide) closeGuide() else openGuide()
+                    }
+                    true
+                }
+                keyCode == GamepadBus.BUTTON_B -> when {
+                    blade != null -> {
+                        bladeEntry = null
+                        NxeSound.play("ui_back")
+                        true
+                    }
+                    guide -> {
+                        closeGuide()
+                        true
+                    }
+                    else -> false
+                }
+                keyCode == GamepadBus.BUTTON_A -> when {
+                    guide || blade != null -> false
+                    else -> {
+                        focused?.let { bladeEntry = it }
+                        focused != null
+                    }
+                }
+                keyCode == GamepadBus.BUTTON_L1 || GamepadBus.isDpadUp(keyCode) -> {
+                    if (guide || blade != null) false else {
+                        val index = NxeChannel.entries.indexOf(channel)
+                        if (index > 0) {
+                            selectChannel(NxeChannel.entries[index - 1])
+                            true
+                        } else false
+                    }
+                }
+                keyCode == GamepadBus.BUTTON_R1 || GamepadBus.isDpadDown(keyCode) -> {
+                    if (guide || blade != null) false else {
+                        val index = NxeChannel.entries.indexOf(channel)
+                        if (index < NxeChannel.entries.lastIndex) {
+                            selectChannel(NxeChannel.entries[index + 1])
+                            true
+                        } else false
+                    }
+                }
+                GamepadBus.isDpadLeft(keyCode) -> {
+                    if (guide || blade != null) false else {
+                        carouselController.nudgeBy(-1)
+                        true
+                    }
+                }
+                GamepadBus.isDpadRight(keyCode) -> {
+                    if (guide || blade != null) false else {
+                        carouselController.nudgeBy(1)
+                        true
+                    }
+                }
+                else -> false
+            }
+        }
+        onDispose { GamepadBus.handler = null }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -115,12 +219,7 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
             }
 
             is DashboardState.Ready -> {
-                val onSelectChannel: (NxeChannel) -> Unit = {
-                    channel = it
-                    focused = null
-                    platformFilter = null
-                    genreFilter = null
-                }
+                val onSelectChannel = selectChannel
                 if (landscape) {
                     Row(Modifier.fillMaxSize()) {
                         ChannelRail(
@@ -136,6 +235,11 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                                 oled = oled,
                                 onToggleOled = { viewModel.setOledHorizon(!oled) },
                                 onRefresh = viewModel::refresh,
+                                onGuide = { openGuide() },
+                            )
+                            GamepadHintRow(
+                                hints = dashboardPadHints(),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                             ChannelBody(
                                 viewModel = viewModel,
@@ -148,8 +252,12 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                                 onPlatform = { platformFilter = it },
                                 onGenre = { genreFilter = it },
                                 focused = focused,
-                                onFocusChange = { focused = it },
+                                onFocusChange = {
+                                    focused = it
+                                    NxeSound.play("ui_focus")
+                                },
                                 onOpenBlade = { bladeEntry = it },
+                                carouselController = carouselController,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
@@ -164,6 +272,11 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                             oled = oled,
                             onToggleOled = { viewModel.setOledHorizon(!oled) },
                             onRefresh = viewModel::refresh,
+                            onGuide = { openGuide() },
+                        )
+                        GamepadHintRow(
+                            hints = dashboardPadHints(),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         ChannelBody(
                             viewModel = viewModel,
@@ -176,14 +289,61 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
                             onPlatform = { platformFilter = it },
                             onGenre = { genreFilter = it },
                             focused = focused,
-                            onFocusChange = { focused = it },
+                            onFocusChange = {
+                                focused = it
+                                NxeSound.play("ui_focus")
+                            },
                             onOpenBlade = { bladeEntry = it },
+                            carouselController = carouselController,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
                 }
             }
         }
+
+        // Sound toggle follows the Guide setting.
+        LaunchedEffect(soundOn) { NxeSound.enabled = soundOn }
+
+        // Right edge: swipe inward to open the Guide. The right edge stays free of the
+        // system back gesture, and plain taps pass through to the cards underneath.
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .fillMaxHeight()
+                .pointerInput(Unit) {
+                    var accumulatedX = 0f
+                    var accumulatedY = 0f
+                    var decided = false
+                    detectDragGestures(onDrag = { change, drag ->
+                        change.consume()
+                        if (decided) return@detectDragGestures
+                        accumulatedX += drag.x
+                        accumulatedY += drag.y
+                        when {
+                            kotlin.math.abs(accumulatedY) > 60f -> decided = true
+                            accumulatedX <= -70f -> {
+                                decided = true
+                                openGuide()
+                            }
+                        }
+                    })
+                },
+        )
+
+        GuideOverlay(
+            open = guideOpen,
+            data = data,
+            oled = oled,
+            sound = soundOn,
+            landscape = landscape,
+            onClose = { closeGuide() },
+            onToggleOled = { viewModel.setOledHorizon(!oled) },
+            onToggleSound = { prefs.setSoundEnabled(!soundOn) },
+            onRefresh = viewModel::refresh,
+            onOpenEntry = { bladeEntry = it },
+        )
 
         // The Game Blade slides over everything when the focused hero card is tapped.
         bladeEntry?.let { entry ->
@@ -197,6 +357,15 @@ fun NxeDashboardScreen(viewModel: DashboardViewModel = viewModel()) {
         }
     }
 }
+
+/** The controller hint row shown once a physical gamepad has been used. */
+private fun dashboardPadHints(): List<PadHint> = listOf(
+    PadHint("A", "Open"),
+    PadHint("\u2190\u2192", "Cards"),
+    PadHint("\u2191\u2193", "Channels"),
+    PadHint("Start", "Guide"),
+    PadHint("B", "Back"),
+)
 
 private fun channelCount(
     channel: NxeChannel,
@@ -227,6 +396,7 @@ private fun ChannelBody(
     focused: GameEntry?,
     onFocusChange: (GameEntry) -> Unit,
     onOpenBlade: (GameEntry) -> Unit,
+    carouselController: NxeCarouselController,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -300,6 +470,7 @@ private fun ChannelBody(
                                 entries = entries,
                                 onHeroTap = onOpenBlade,
                                 onFocusChange = onFocusChange,
+                                controller = carouselController,
                             )
                         }
                     }
@@ -341,6 +512,7 @@ private fun DashboardHeader(
     oled: Boolean,
     onToggleOled: () -> Unit,
     onRefresh: () -> Unit,
+    onGuide: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -367,6 +539,8 @@ private fun DashboardHeader(
             )
         }
         Spacer(Modifier.weight(1f))
+        GlassPill(label = "Guide", onClick = onGuide, accent = false)
+        Spacer(Modifier.width(8.dp))
         TopToggle(label = "OLED", on = oled, onClick = onToggleOled)
         IconButton(onClick = onRefresh) {
             Icon(Icons.Default.Refresh, contentDescription = "Refresh catalog", tint = NxeColors.emerald)

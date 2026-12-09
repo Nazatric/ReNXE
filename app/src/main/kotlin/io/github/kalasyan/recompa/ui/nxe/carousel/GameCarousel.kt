@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +53,19 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * External handle for the deck: the gamepad's DPAD left/right nudges the focused card
+ * without reaching into the composable.
+ */
+class NxeCarouselController {
+    /** Registered by [GameCarousel]; deltas are card counts (-1, +1, ...). */
+    var nudge: ((Int) -> Unit)? = null
+
+    fun nudgeBy(delta: Int) {
+        nudge?.invoke(delta)
+    }
+}
+
+/**
  * The horizontal 3D game card deck: angled covers on a virtual carousel that glides with
  * fling momentum and snaps card to card, taps on a side card center it, and a tap on the
  * centered hero card invokes [onHeroTap]. Cards are laid out and transformed inside
@@ -64,6 +77,7 @@ fun GameCarousel(
     entries: List<GameEntry>,
     onHeroTap: (GameEntry) -> Unit,
     onFocusChange: (GameEntry) -> Unit,
+    controller: NxeCarouselController? = null,
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) return
@@ -104,6 +118,21 @@ fun GameCarousel(
     LaunchedEffect(entries.size) {
         val max = entries.lastIndex.toFloat()
         if (center.value > max) center.snapTo(max.coerceAtLeast(0f))
+    }
+    DisposableEffect(controller, entries) {
+        controller?.nudge = { delta ->
+            scope.launch {
+                val target = (focus.value + delta).coerceIn(0f, lastIndex.toFloat())
+                center.animateTo(
+                    targetValue = target.roundToInt().toFloat(),
+                    animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+            }
+        }
+        onDispose { controller?.nudge = null }
     }
 
     Box(

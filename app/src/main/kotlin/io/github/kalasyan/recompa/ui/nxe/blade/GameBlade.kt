@@ -60,6 +60,7 @@ import io.github.kalasyan.recompa.core.install.PortStatus
 import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.GameEntry
+import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.carousel.GlassPill
 import io.github.kalasyan.recompa.ui.nxe.carousel.installPhaseLabel
@@ -90,9 +91,11 @@ fun GameBlade(
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        NxeSound.play("ui_blade_open")
         progress.animateTo(1f, tween(durationMillis = 280, easing = EaseOutCubic))
     }
     val close: () -> Unit = {
+        NxeSound.play("ui_blade_close")
         scope.launch {
             progress.animateTo(0f, tween(durationMillis = 200, easing = EaseIn))
             onClose()
@@ -283,6 +286,10 @@ private fun BladeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow(
+            hints = listOf(io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint("B", "Close")),
+        )
+        Spacer(Modifier.width(8.dp))
         IconButton(onClick = onFavorite) {
             Icon(
                 imageVector = if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

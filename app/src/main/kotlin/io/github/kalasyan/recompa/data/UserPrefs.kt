@@ -38,6 +38,15 @@ class UserPrefs(private val context: Context) {
         _oledHorizon.value = enabled
     }
 
+    private val _soundEnabled = MutableStateFlow(prefs.getBoolean(SOUND_ENABLED, true))
+    /** UI sound effects on/off (the Guide's Sound toggle). */
+    val soundEnabled: StateFlow<Boolean> = _soundEnabled.asStateFlow()
+
+    fun setSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(SOUND_ENABLED, enabled).apply()
+        _soundEnabled.value = enabled
+    }
+
     private val _playedAt = MutableStateFlow(readPlayedAt())
     /** When each port was last launched (`portId` -> epoch millis), for My Games ordering. */
     val playedAt: StateFlow<Map<String, Long>> = _playedAt.asStateFlow()
@@ -181,6 +190,7 @@ class UserPrefs(private val context: Context) {
         const val SIG_NOTIFIED = "signature_notified"
         const val OLED_HORIZON = "oled_horizon"
         const val PLAYED_AT = "played_at"
+        const val SOUND_ENABLED = "sound_enabled"
         const val LAST_CATALOG_CHECK = "last_catalog_check"
         const val CATALOG_ETAG = "catalog_etag"
     }

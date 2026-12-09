@@ -10,6 +10,7 @@ import io.github.kalasyan.recompa.data.DownloadStorage
 import io.github.kalasyan.recompa.data.UserPrefs
 import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.UpdateCheckWorker
+import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -23,6 +24,9 @@ class RecompaApplication : Application(), SingletonImageLoader.Factory {
         // Background check for port updates only. ReNXE has no self-updater and sends no
         // telemetry: the upstream app-update check and version ping are disabled.
         UpdateCheckWorker.schedule(this)
+        // Low-latency UI ticks; the Guide's Sound toggle flips this at runtime.
+        NxeSound.init(this)
+        NxeSound.enabled = prefs.soundEnabled.value
     }
 
     /**

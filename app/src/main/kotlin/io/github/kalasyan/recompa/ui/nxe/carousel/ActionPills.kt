@@ -175,7 +175,16 @@ fun GlassPill(
                 color = if (accent && onClick != null) NxeColors.emerald.copy(alpha = 0.65f) else NxeColors.hairline,
                 shape = shape,
             )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable {
+                        io.github.kalasyan.recompa.ui.nxe.audio.NxeSound.play("ui_select")
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .alpha(if (onClick != null) 1f else 0.6f)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

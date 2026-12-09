@@ -139,7 +139,7 @@ fun GameCarousel(
                         velocityPx = 0f
                         lastNanos = 0L
                     },
-                    onDrag = { _: Offset, dragAmount: Offset ->
+                    onDrag = { _, dragAmount ->
                         val now = System.nanoTime()
                         if (lastNanos != 0L) {
                             val seconds = (now - lastNanos) / 1_000_000_000f
@@ -159,7 +159,7 @@ fun GameCarousel(
                         lastNanos = 0L
                         scope.launch {
                             // Glide in the fling direction, then spring onto the nearest card.
-                            center.animateDecay(velocityIndex, exponentialDecay(friction = 0.9f))
+                            center.animateDecay(velocityIndex, exponentialDecay(0.9f))
                             val settled = center.value.coerceIn(0f, lastIndex.toFloat())
                             if (settled != center.value) center.snapTo(settled)
                             center.animateTo(
@@ -202,7 +202,7 @@ fun GameCarousel(
                         scaleX = scale
                         scaleY = scale
                         alpha = 1f - depth * 0.85f
-                        cameraDistance = 14f * density
+                        cameraDistance = 14f * this.density
                     },
             ) {
                 DeckCard(

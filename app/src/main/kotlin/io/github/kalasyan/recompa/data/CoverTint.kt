@@ -1,5 +1,6 @@
 package io.github.kalasyan.recompa.data
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers

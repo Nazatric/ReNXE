@@ -74,7 +74,7 @@ fun ChannelRail(
                         dragAccum = 0f
                         index = NxeChannel.entries.indexOf(currentSelected).toFloat()
                     },
-                    onDrag = { _: Offset, dragAmount: Offset ->
+                    onDrag = { _, dragAmount ->
                         dragAccum += dragAmount.y
                         val last = NxeChannel.entries.lastIndex.toFloat()
                         while (dragAccum <= -rowPx * 0.5f) {

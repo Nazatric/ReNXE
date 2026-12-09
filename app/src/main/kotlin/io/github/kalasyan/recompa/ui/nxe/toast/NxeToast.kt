@@ -105,7 +105,7 @@ fun NxeToastHost(state: NxeToastState, scale: Float, modifier: Modifier = Modifi
                     ),
                 )
                 .border(2.dp, palette.emerald.copy(alpha = 0.85f), RoundedCornerShape(50))
-                .padding(horizontal = 20f * scale.dp, vertical = 8f * scale.dp),
+                .padding(horizontal = (20f * scale).dp, vertical = (8f * scale).dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

@@ -209,13 +209,13 @@ fun TileDeck(
                         if (lastNanos != 0L) {
                             val seconds = (now - lastNanos) / 1_000_000_000f
                             if (seconds in 0.0001f..0.1f) {
-                                velocityPx = velocityPx * 0.55f + (dragAmount.x / seconds) * 0.45f
+                                velocityPx = velocityPx * 0.55f + (dragAmount / seconds) * 0.45f
                             }
                         }
                         lastNanos = now
                         val kPx = with(density) { k.dp.toPx() }
                         val unit = NxeLayout.TILE_W * kPx * 0.9f
-                        val target = (focus.value - dragAmount.x / unit)
+                        val target = (focus.value - dragAmount / unit)
                             .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
                         scope.launch { focus.snapTo(target) }
                     },

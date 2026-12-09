@@ -117,12 +117,13 @@ fun GamepadHintRow(
 @Composable
 private fun PadGlyph(key: String, glyphSize: Dp = 20.dp) {
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val hairline = NxeColors.hairline
     val ringRadius = with(density) { glyphSize.toPx() / 2f - 1.dp.toPx() }
     val strokeWidth = with(density) { 1.5.dp.toPx() }
     Box(Modifier.size(glyphSize), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(glyphSize)) {
             drawCircle(
-                color = NxeColors.hairline,
+                color = hairline,
                 radius = ringRadius,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                 center = Offset(this.size.width / 2f, this.size.height / 2f),

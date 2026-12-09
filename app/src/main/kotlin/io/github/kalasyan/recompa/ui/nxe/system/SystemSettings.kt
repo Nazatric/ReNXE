@@ -222,7 +222,7 @@ private fun SystemRowView(row: SystemRow, k: Float, selected: Boolean, onClick: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painter = painterResource(R.drawable.nxe_ico_settings),
+            painter = painterResource(R.drawable.nxe_icon_settings),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier

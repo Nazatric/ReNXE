@@ -231,6 +231,7 @@ private fun GuidePageBackground(k: Float) {
 @Composable
 private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
     val palette = NxeColors.palette
+    Box(Modifier.fillMaxSize()) {
     // Glowing green focus rail around the active page (the "active selection").
     Box(
         Modifier
@@ -240,7 +241,7 @@ private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
                 brush = Brush.verticalGradient(
                     listOf(palette.emerald.copy(alpha = 0.95f), palette.emerald.copy(alpha = 0.35f)),
                 ),
-                shape = RoundedCornerShape(6f * k.dp),
+                shape = RoundedCornerShape((6f * k).dp),
             ),
     )
     Text(
@@ -252,7 +253,7 @@ private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .offset(x = (20f * k).dp, y = (10f * k).dp)
-            .width((NxeLayout.GUIDE_W - 210f) * k.dp),
+            .width(((NxeLayout.GUIDE_W - 210f) * k).dp),
     )
     val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     var now by remember { mutableStateOf(Date()) }
@@ -292,6 +293,7 @@ private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
             .padding(horizontal = (14f * k).dp, vertical = (6f * k).dp),
     ) {
         Text(text = "Back", color = Color.White, fontFamily = NxeFont, fontSize = (18f * k).sp)
+    }
     }
 }
 
@@ -356,8 +358,8 @@ private fun PageColumn(k: Float, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .offset(x = (23f * k).dp, y = (44f * k).dp)
-            .width((NxeLayout.GUIDE_W - 46f) * k.dp)
-            .height((NxeLayout.GUIDE_H - 88f) * k.dp),
+            .width(((NxeLayout.GUIDE_W - 46f) * k).dp)
+            .height(((NxeLayout.GUIDE_H - 88f) * k).dp),
         verticalArrangement = Arrangement.spacedBy((4f * k).dp),
     ) {
         content()

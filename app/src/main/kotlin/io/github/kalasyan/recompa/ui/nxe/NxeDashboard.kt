@@ -342,7 +342,7 @@ fun NxeDashboardScreen() {
             )
 
             // ------------------------------------------------------ orb button
-            OrbButton(k = k, onClick = { guideOpen = true })
+            OrbButton(modifier = Modifier.align(Alignment.BottomEnd), k = k, onClick = { guideOpen = true })
 
             // Right-edge swipe opens the Guide — a thin strip above the deck, so the
             // deck keeps every other touch.
@@ -535,10 +535,9 @@ private fun emptyHint(channel: Int, filter: StoreFilter?): String = when {
 
 /** The Xbox orb bottom-right — one tap opens the Guide. */
 @Composable
-private fun OrbButton(k: Float, onClick: () -> Unit) {
+private fun OrbButton(modifier: Modifier, k: Float, onClick: () -> Unit) {
     Box(
-        Modifier
-            .align(Alignment.BottomEnd)
+        modifier
             .offset(x = (-40f * k).dp, y = (-56f * k).dp)
             .size((72f * k).dp)
             .clip(RoundedCornerShape(50))

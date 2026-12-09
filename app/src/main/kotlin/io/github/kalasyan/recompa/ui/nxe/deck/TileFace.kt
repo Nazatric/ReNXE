@@ -108,7 +108,7 @@ fun TileFace(
                                 1f to Color.Black.copy(alpha = 0.78f),
                             ),
                         )
-                        .padding(horizontal = 14f * k.dp, vertical = 10f * k.dp),
+                        .padding(horizontal = (14f * k).dp, vertical = (10f * k).dp),
                 ) {
                     Text(
                         text = item.title,
@@ -131,7 +131,7 @@ fun TileFace(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset(x = 18f * k.dp, y = 12f * k.dp)
+                        .offset(x = (18f * k).dp, y = (12f * k).dp)
                         .width((faceW - 36f * k).dp),
                 )
             }
@@ -140,7 +140,7 @@ fun TileFace(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(faceH * 0.34f)
+                        .height((faceH * 0.34f).dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
@@ -154,9 +154,9 @@ fun TileFace(
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .offset(x = 14f * k.dp, y = (-14f * k).dp)
+                        .offset(x = (14f * k).dp, y = (-14f * k).dp)
                         .width((faceW - 28f * k).dp)
-                        .height(8f * k.dp)
+                        .height((8f * k).dp)
                         .background(Color.Black.copy(alpha = 0.55f)),
                 ) {
                     Box(
@@ -174,7 +174,7 @@ fun TileFace(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .width(32f * k.dp)
+                    .width((32f * k).dp)
                     .height(faceH.dp),
             )
             if (focused) {

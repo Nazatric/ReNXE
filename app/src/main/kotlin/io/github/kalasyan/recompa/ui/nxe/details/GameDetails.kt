@@ -289,7 +289,7 @@ private fun DetailsCover(entry: GameEntry, k: Float) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(faceH * 0.34f)
+                    .height((faceH * 0.34f).dp)
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),

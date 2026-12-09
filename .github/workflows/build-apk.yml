@@ -49,11 +49,8 @@ jobs:
         shell: bash
         run: |
           ./gradlew :core:test 2>&1 | tee build-core.log || {
-            matched=$(grep -nE "(e: |error:|FAILURE:|What went wrong|Caused by:|> |FAILED|tests completed)" build-core.log | head -40 || true)
-            context=$(grep -n -A8 "What went wrong" build-core.log | head -20 || true)
-            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
-            else tail -n 40 build-core.log | sed 's/^/::error::/'; fi
-            if [ -n "$context" ]; then printf '%s\n' "$context" | sed 's/^/::error::/'; fi
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed" build-core.log | head -80
+              echo "--- log tail ---"; tail -n 40 build-core.log; } | tr '\n' '|' | sed 's/^/::error::/'
             exit 1
           }
 
@@ -61,11 +58,8 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build-debug.log || {
-            matched=$(grep -nE "(e: |error:|FAILURE:|What went wrong|Caused by:|> |FAILED|tests completed|Duplicate)" build-debug.log | head -60 || true)
-            context=$(grep -n -A8 "What went wrong" build-debug.log | head -20 || true)
-            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
-            else tail -n 40 build-debug.log | sed 's/^/::error::/'; fi
-            if [ -n "$context" ]; then printf '%s\n' "$context" | sed 's/^/::error::/'; fi
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate" build-debug.log | head -120
+              echo "--- log tail ---"; tail -n 40 build-debug.log; } | tr '\n' '|' | sed 's/^/::error::/'
             exit 1
           }
 
@@ -78,9 +72,8 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:assembleRelease 2>&1 | tee build-release.log || {
-            matched=$(grep -nE "(^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Keystore|signing)" build-release.log | head -30 || true)
-            if [ -n "$matched" ]; then printf '%s\n' "$matched" | sed 's/^/::error::/'
-            else tail -n 40 build-release.log | sed 's/^/::error::/'; fi
+            { grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Keystore|signing" build-release.log | head -120
+              echo "--- log tail ---"; tail -n 40 build-release.log; } | tr '\n' '|' | sed 's/^/::error::/'
             exit 1
           }
 

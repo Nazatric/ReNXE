@@ -61,8 +61,10 @@ class CoverArtTest {
 
     @Test
     fun `a game with only an icon still gets a url`() {
-        val iconOnly = ports.firstOrNull {
-            (it.art == null || it.art.covers.isEmpty()) && it.media?.icon != null
+        val iconOnly = ports.firstOrNull { port ->
+            // Locals smart-cast; `art` is a cross-module public val and does not.
+            val art = port.art
+            (art == null || art.covers.isEmpty()) && port.media?.icon != null
         } ?: return // none in this sample
         assertEquals(listOf(iconOnly.media!!.icon), CoverArt.urls(iconOnly))
     }

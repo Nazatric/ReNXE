@@ -51,7 +51,19 @@ class DeckChannelsTest {
 
     private val nesGroup = StoreFilter("platform:nes", platform = "nes", genre = null)
 
-    private fun ids(items: List<DeckItem>) = items.map { it.id }
+    /** Stable identity per tile kind: port id for games, the id/label for the rest. */
+    private fun ids(items: List<DeckItem>) = items.map {
+        when (it) {
+            is DeckItem.Game -> it.entry.port.id
+            is DeckItem.Folder -> it.id
+            is DeckItem.Update -> it.update.entry.port.id
+            is DeckItem.Download -> it.portId
+            is DeckItem.Setting -> it.id
+            is DeckItem.Empty -> it.label
+        }
+    }
+
+    private fun settings(items: List<DeckItem>) = items.filterIsInstance<DeckItem.Setting>()
 
     // ---------------------------------------------------------------- store
 
@@ -62,23 +74,20 @@ class DeckChannelsTest {
         assertTrue("index 0 must be a real game", items.first() is DeckItem.Game)
         assertFalse(
             "the synthetic store:clear tile must be gone",
-            items.any { it.id == "store:clear" },
+            items.any { it is DeckItem.Folder },
         )
-        assertEquals(
-            listOf("game-a-nes", "game-b-nes"),
-            ids(items),
-        )
+        assertEquals(listOf("a", "b"), ids(items))
     }
 
     @Test
     fun storeRootListsFoldersFirst() {
         val items = deckItemsFor(1, data, null, emptyMap())
-        val first = items.first()
-        assertTrue(first is DeckItem.Folder)
-        assertEquals("store:all", first.id)
-        assertTrue(items.any { it.id == "platform:nes" })
-        assertTrue(items.any { it.id == "platform:snes" })
-        assertTrue(items.any { it.id == "genre:action" })
+        assertTrue(items.first() is DeckItem.Folder)
+        val folderIds = items.filterIsInstance<DeckItem.Folder>().map { it.id }
+        assertEquals("store:all", folderIds.first())
+        assertTrue(folderIds.contains("platform:nes"))
+        assertTrue(folderIds.contains("platform:snes"))
+        assertTrue(folderIds.contains("genre:action"))
     }
 
     // ------------------------------------------------------------ isolation
@@ -88,16 +97,16 @@ class DeckChannelsTest {
         // Downloads & Updates with a group filter active: no group games, no group
         // text — the filter only ever applies to the Game Store itself.
         val downloads = deckItemsFor(3, data, nesGroup, emptyMap())
-        assertTrue(downloads.none { it.id.startsWith("game-") })
+        assertTrue(downloads.none { it is DeckItem.Game })
         assertEquals("All games are up to date.", emptyHint(3, nesGroup))
 
         // My Games ignores the filter entirely.
         val myGames = deckItemsFor(0, data, nesGroup, emptyMap())
-        assertEquals(listOf("game-a-nes"), ids(myGames))
+        assertEquals(listOf("a"), ids(myGames))
 
         // Favorites too.
         val favorites = deckItemsFor(2, data, nesGroup, emptyMap())
-        assertEquals(listOf("game-c-snes"), ids(favorites))
+        assertEquals(listOf("c"), ids(favorites))
     }
 
     @Test
@@ -105,10 +114,10 @@ class DeckChannelsTest {
         val myGames = ids(deckItemsFor(0, data, null, emptyMap()))
         val store = ids(deckItemsFor(1, data, null, emptyMap()))
         val favorites = ids(deckItemsFor(2, data, null, emptyMap()))
-        assertEquals(listOf("game-a-nes"), myGames)
-        assertEquals(listOf("game-c-snes"), favorites)
+        assertEquals(listOf("a"), myGames)
+        assertEquals(listOf("c"), favorites)
         assertTrue(store.containsAll(listOf("store:all", "platform:nes", "genre:action")))
-        assertFalse(store.contains("game-a-nes"))
+        assertTrue(store.none { it == "a" || it == "b" || it == "c" })
     }
 
     // -------------------------------------------------------- empty states
@@ -142,7 +151,7 @@ class DeckChannelsTest {
     @Test
     fun systemTilesCarryLiveState() {
         fun setting(items: List<DeckItem>, id: String) =
-            items.first { it.id == id } as DeckItem.Setting
+            settings(items).first { it.id == id }
 
         val off = deckItemsFor(
             4, data, null, emptyMap(),

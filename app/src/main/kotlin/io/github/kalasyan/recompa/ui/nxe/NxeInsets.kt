@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
@@ -18,7 +19,11 @@ import androidx.compose.ui.Modifier
  * never applies insets; this modifier is what keeps text and touch targets out of
  * the camera hole and off the transient navigation bar while everything else
  * paints full-bleed underneath.
+ *
+ * Composable because `WindowInsets.displayCutout` / `safeDrawing` are read from
+ * the composition (their getters are `@Composable`).
  */
+@Composable
 fun Modifier.nxeCutoutPadding(): Modifier = windowInsetsPadding(
     WindowInsets.displayCutout.union(
         WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),

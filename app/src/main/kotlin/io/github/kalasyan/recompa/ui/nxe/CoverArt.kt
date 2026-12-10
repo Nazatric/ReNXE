@@ -18,6 +18,7 @@ import coil3.PlatformContext
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.SingletonImageLoader
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.core.catalog.Port

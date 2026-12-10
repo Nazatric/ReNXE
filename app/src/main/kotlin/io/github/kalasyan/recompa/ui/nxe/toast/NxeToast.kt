@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,7 +123,7 @@ fun NxeToastHost(state: NxeToastState, scale: Float, modifier: Modifier = Modifi
                 androidx.compose.material3.Text(
                     text = state.line2,
                     color = palette.emerald,
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (17f * scale).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

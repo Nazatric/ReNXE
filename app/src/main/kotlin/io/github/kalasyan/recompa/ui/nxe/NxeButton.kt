@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +116,7 @@ fun NxeChip(label: String, modifier: Modifier = Modifier, k: Float = 1f) {
         Text(
             text = label,
             color = palette.textDim,
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (16f * k).sp,
             maxLines = 1,
         )

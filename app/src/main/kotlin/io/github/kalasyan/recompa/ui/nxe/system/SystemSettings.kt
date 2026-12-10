@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -232,7 +233,7 @@ fun NxeStorageDialog(
                         Text(
                             text = "Current",
                             color = if (active) Color.White.copy(alpha = 0.9f) else palette.textDim,
-                            fontFamily = NxeFont,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = (17f * k).sp,
                             maxLines = 1,
                         )
@@ -267,7 +268,7 @@ fun NxeAboutDialog(k: Float, onClose: () -> Unit) {
             Text(
                 text = "UI, geometry and sounds",
                 color = palette.textDim,
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (17f * k).sp,
                 modifier = Modifier.padding(top = (6f * k).dp),
             )
@@ -284,7 +285,7 @@ fun NxeAboutDialog(k: Float, onClose: () -> Unit) {
             Text(
                 text = "Backend: kalasyan/recompa (catalog, ports, installs).",
                 color = palette.textDim,
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (17f * k).sp,
                 lineHeight = (24f * k).sp,
                 textAlign = TextAlign.Start,

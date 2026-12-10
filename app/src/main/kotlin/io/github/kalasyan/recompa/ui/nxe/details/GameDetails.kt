@@ -485,7 +485,7 @@ private fun DetailsBody(
         SectionTitle("Port source", k = k)
         Text(
             text = forkLabel(selectedFork),
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (17f * k).sp,
             color = palette.text,
             maxLines = 1,
@@ -493,7 +493,7 @@ private fun DetailsBody(
         )
         Text(
             text = selectedFork.repo,
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (15f * k).sp,
             color = Color.White.copy(alpha = 0.62f),
             maxLines = 2,
@@ -502,7 +502,7 @@ private fun DetailsBody(
         selectedFork.signerSha256?.let { sha ->
             Text(
                 text = "Signing key ${sha.take(10)}\u2026${sha.takeLast(8)}",
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (15f * k).sp,
                 color = Color.White.copy(alpha = 0.62f),
                 maxLines = 1,
@@ -653,7 +653,7 @@ private fun DetailsActionList(
         if (phase is InstallPhase.Failed && phase.error.needsUninstall()) {
             Text(
                 text = errorLabel(phase.error) { it.message ?: "Error" },
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (16f * k).sp,
                 color = palette.warning,
             )
@@ -665,7 +665,7 @@ private fun DetailsActionList(
         } else if (phase is InstallPhase.Failed) {
             Text(
                 text = errorLabel(phase.error) { it.message ?: "Error" },
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (16f * k).sp,
                 color = palette.warning,
             )
@@ -677,7 +677,7 @@ private fun DetailsActionList(
                     text = blocked.reason?.let {
                         stringResource(R.string.status_blocked_reason, installedTag.orEmpty(), it)
                     } ?: stringResource(R.string.status_blocked, installedTag.orEmpty()),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
                     color = palette.warning,
                 )
@@ -685,7 +685,7 @@ private fun DetailsActionList(
             if (held) {
                 Text(
                     text = stringResource(R.string.status_held, installedTag.orEmpty()),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
                     color = NxeColors.muted,
                 )
@@ -908,7 +908,7 @@ private fun DetailsVersions(
                     if (details.isNotBlank()) {
                         Text(
                             text = details,
-                            fontFamily = NxeFont,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = (16f * k).sp,
                             color = NxeColors.muted,
                             maxLines = 1,
@@ -966,14 +966,14 @@ private fun DetailsReleases(
     SectionTitle("Releases", k = k)
     Text(
         text = stringResource(R.string.versions_help),
-        fontFamily = NxeFont,
+        fontFamily = FontFamily.SansSerif,
         fontSize = (17f * k).sp,
         color = NxeColors.muted,
     )
     if (phase is InstallPhase.Failed && phase.error == InstallError.Downgrade) {
         Text(
             text = stringResource(R.string.error_downgrade),
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (16f * k).sp,
             color = palette.warning,
         )
@@ -1002,7 +1002,7 @@ private fun DetailsReleases(
         )
         Text(
             text = stringResource(R.string.versions_former_note),
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (16f * k).sp,
             color = NxeColors.muted,
         )
@@ -1052,7 +1052,7 @@ private fun DetailsReleases(
                     )
                     Text(
                         text = stringResource(R.string.versions_former_note),
-                        fontFamily = NxeFont,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = (16f * k).sp,
                         color = NxeColors.muted,
                     )
@@ -1109,7 +1109,7 @@ private fun ReleaseRow(
             ) {
                 Text(
                     text = release.name.ifBlank { release.tag },
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (18f * k).sp,
                     color = NxeColors.palette.text,
                     maxLines = 1,
@@ -1120,7 +1120,7 @@ private fun ReleaseRow(
             release.publishedAt?.take(10)?.let { date ->
                 Text(
                     text = date,
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
                     color = NxeColors.muted,
                 )

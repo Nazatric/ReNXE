@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -800,7 +801,7 @@ private fun CatalogFailed(newer: Boolean, k: Float, onRetry: () -> Unit) {
             Text(
                 text = "Installed games and downloads keep working offline.",
                 color = palette.textDim,
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (18f * k).sp,
             )
             NxeButton(label = "Retry", onClick = onRetry, k = k)

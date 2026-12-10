@@ -212,6 +212,10 @@ fun TileDeck(
                     var tracking = false
                     var dragging = false
                     var abandoned = false
+                    // One live drag-to job at a time: a queued snapTo would outlive the
+                    // pointer-up and cancel the release fling (Animatable's MutatorMutex),
+                    // freezing the deck. We cancel it explicitly before any release move.
+                    var dragJob: kotlinx.coroutines.Job? = null
                     var velocityPx = 0f
                     var lastNanos = 0L
                     awaitPointerEventScope {
@@ -264,10 +268,11 @@ fun TileDeck(
                                         lastNanos = now
                                         val target = (focus.value - dragAmount / unit)
                                             .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
-                                        // Inline (no queued job): Animatable.snapTo cancels other
-                                        // mutations, so a stale launch would kill the release fling
-                                        // and freeze the deck mid-card.
-                                        focus.snapTo(target)
+                                        // AwaitPointerEventScope is a restricted coroutine: it
+                                        // cannot call Animatable.snapTo directly. One replaceable
+                                        // job instead of an unbounded queue (see dragJob above).
+                                        dragJob?.cancel()
+                                        dragJob = scope.launch { focus.snapTo(target) }
                                     }
                                 }
                                 prev = change.position
@@ -279,6 +284,9 @@ fun TileDeck(
                                 tracking = false
                                 dragging = false
                                 abandoned = false
+                                // Kill any in-flight drag snap before the release move runs.
+                                dragJob?.cancel()
+                                dragJob = null
                                 if (wasDragging && !wasAbandoned && !change.isConsumed) {
                                     change.consume()
                                     val velocityIndex = (-velocityPx / unit).coerceIn(-20f, 20f)

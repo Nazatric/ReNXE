@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -277,13 +278,15 @@ private fun GuideHeader(
                     listOf(Color(0xFF464E55), Color(0xFF2B3238), Color(0xFF23292E)),
                 ),
             )
-            .border(
-                width = (1f * k).dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.White.copy(alpha = 0.22f)),
-                ),
-            ),
     ) {
+        // Bottom hairline (drawn, not Modifier.border — same look, no overload risk).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height((1f * k).dp)
+                .align(Alignment.BottomCenter)
+                .background(Color.White.copy(alpha = 0.22f)),
+        )
         Row(
             modifier = Modifier
                 .fillMaxSize()

@@ -430,6 +430,29 @@ private fun DetailsCover(entry: GameEntry, k: Float) {
     }
 }
 
+private fun statusLabel(status: PortStatus, phase: InstallPhase): String =
+    when (phase) {
+        is InstallPhase.Downloading, is InstallPhase.Paused, InstallPhase.Verifying,
+        InstallPhase.Installing, InstallPhase.AwaitingUser,
+        -> installPhaseLabel(phase)
+
+        else -> when (status) {
+            PortStatus.NotInstalled -> "Not installed"
+            PortStatus.UpToDate -> "Up to date"
+            is PortStatus.UpdateAvailable -> "Update ${status.tag} ready"
+            PortStatus.UnknownSigner -> "Unknown signer"
+            is PortStatus.OtherFork -> "Another version installed"
+            is PortStatus.SignatureChanged -> "Signing changed"
+            is PortStatus.PackageChanged -> "Package changed"
+        }
+    }
+
+/**
+ * Play / Install / Update for the picked version with live download progress inside the
+ * button, pause / resume / cancel, the failure notes (downgrade and conflicts need an
+ * uninstall first, wired straight through), and the held/blocked warnings. Completing a
+ * download fires the achievement-style toast.
+ */
 @Composable
 private fun DetailsActions(
     entry: GameEntry,

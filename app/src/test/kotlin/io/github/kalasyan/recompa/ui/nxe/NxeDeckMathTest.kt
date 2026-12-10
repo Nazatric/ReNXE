@@ -151,6 +151,51 @@ class NxeDeckMathTest {
     }
 
     @Test
+    fun channelRailAndFocusedCoverStayInSeparateZonesOn20x9And16x9() {
+        // Real device surfaces: 20:9 2712x1220 and 16:9 1920x1080. The channel text
+        // stack owns the upper-left safe band; the deck sits strictly below it with
+        // positive pixel clearance, so channel labels can NEVER touch a cover.
+        for ((w, h) in listOf(2712 to 1220, 1920 to 1080)) {
+            val k = minOf(h / 720f, w / 1000f)
+            val slots = NxeLayout.channelSlots()
+            // Lowest glyph of the rail: the focused channel's line box.
+            val glyphBottomPx = (NxeLayout.CH_TOP + slots[0].y + NxeLayout.CH_FONT) * k
+            val coverTopPx = NxeLayout.TILE_TOP * k
+            assertTrue(
+                "${w}x$h: channel glyph bottom $glyphBottomPx must stay above cover top $coverTopPx",
+                glyphBottomPx < coverTopPx,
+            )
+            assertTrue(
+                "${w}x$h: clearance must be strictly positive",
+                coverTopPx - glyphBottomPx > 0f,
+            )
+            // The hero stays in its front-left band on both aspects (no drift under
+            // the rail or off the right edge).
+            val heroLeftPx = NxeLayout.DECK_LEFT * k
+            assertTrue(heroLeftPx / w in 0.10f..0.14f)
+        }
+    }
+
+    @Test
+    fun reflectionNeverCollidesWithThePagerOn20x9And16x9() {
+        // Floor reflection bottom vs the "1 of 1" pager pinned to the bottom edge,
+        // in pixels on both reference surfaces.
+        for ((w, h) in listOf(2712 to 1220, 1920 to 1080)) {
+            val k = minOf(h / 720f, w / 1000f)
+            val reflectionBottomPx =
+                (NxeLayout.tileTop(0f) + NxeLayout.TILE_H + NxeLayout.REFLECTION) * k
+            // Pager line: bottom inset 16 ref + one 24sp line (~1.2 em).
+            val pagerTopPx = h - (NxeLayout.PAGER_BOTTOM + 24f * 1.2f) * k
+            assertTrue(
+                "${w}x$h: reflection $reflectionBottomPx must end above the pager $pagerTopPx",
+                reflectionBottomPx < pagerTopPx,
+            )
+            // And the whole reflection band stays above the actions row (664 ref).
+            assertTrue(reflectionBottomPx < 664f * k)
+        }
+    }
+
+    @Test
     fun deckNeverOverlapsTheChannelTextStackOrReflectionBand() {
         // Channels end at 243 ref px (glyphs), tiles start at TILE_TOP; the tile floor
         // + reflection must stay above the actions bar (≥ 664).

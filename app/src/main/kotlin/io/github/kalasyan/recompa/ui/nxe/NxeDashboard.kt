@@ -569,7 +569,7 @@ internal fun deckItemsFor(
                 id = "store:all",
                 label = "All Games",
                 sub = "${data.all.size} games",
-                iconRes = R.drawable.nxe_icon_gamelib,
+                iconRes = R.drawable.ic_store_all,
                 accent = true,
             )
             data.all.groupingBy { it.port.originalPlatform }.eachCount()
@@ -579,7 +579,7 @@ internal fun deckItemsFor(
                         id = "platform:$platformId",
                         label = data.platformNames[platformId] ?: platformId,
                         sub = "$count games",
-                        iconRes = R.drawable.nxe_ico_game,
+                        iconRes = platformIconFor(platformId),
                     )
                 }
             data.genreCounts.forEach { (genre, count) ->
@@ -587,7 +587,7 @@ internal fun deckItemsFor(
                     id = "genre:$genre",
                     label = genre.replaceFirstChar { it.uppercase() },
                     sub = "$count games",
-                    iconRes = R.drawable.nxe_disc,
+                    iconRes = R.drawable.ic_store_genre,
                 )
             }
             folders
@@ -616,7 +616,7 @@ internal fun deckItemsFor(
                         id = "update_all",
                         label = "Update All",
                         sub = "${data.updates.size} ready",
-                        iconRes = R.drawable.nxe_btn_install,
+                        iconRes = R.drawable.ic_update_all,
                         accent = true,
                     ),
                 )
@@ -627,14 +627,43 @@ internal fun deckItemsFor(
     }
     // Every System tile carries live state (or an action cue) right on the face.
     else -> listOf(
-        DeckItem.Setting("audio", "Audio", if (soundOn) "On" else "Off", R.drawable.nxe_ctl_volume),
+        DeckItem.Setting("audio", "Audio", if (soundOn) "On" else "Off", R.drawable.ic_system_audio),
         DeckItem.Setting(
-            "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.nxe_ico_hd,
+            "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.ic_system_storage,
         ),
-        DeckItem.Setting("display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.nxe_stage),
-        DeckItem.Setting("refresh", "Refresh Catalog", "Check now", R.drawable.nxe_shuffle),
-        DeckItem.Setting("about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.nxe_logo),
+        DeckItem.Setting(
+            "display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.ic_system_display,
+        ),
+        DeckItem.Setting(
+            "refresh", "Refresh Catalog", "Check now", R.drawable.ic_system_refresh,
+        ),
+        DeckItem.Setting(
+            "about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.ic_system_about,
+        ),
     )
+}
+
+/**
+ * Crisp vector glyph per platform family for the Game Store's group tiles — no more
+ * blurry white-gamepad squares. Unknown ids fall back to the generic gamepad, and the
+ * platform's real name always ships as the tile's label.
+ */
+internal fun platformIconFor(platformId: String): Int = when {
+    listOf(
+        "nes", "snes", "n64", "gc", "wii", "switch", "gb", "nds", "3ds", "virtual",
+    ).any { platformId.startsWith(it) } -> R.drawable.ic_pf_nintendo
+    platformId.startsWith("ps") -> R.drawable.ic_pf_playstation
+    listOf("dc", "saturn", "genesis", "mega", "scd", "sega").any { platformId.startsWith(it) } ->
+        R.drawable.ic_pf_sega
+    platformId.startsWith("xbox") -> R.drawable.ic_pf_xbox
+    listOf("win", "dos", "linux", "mac", "steam").any { platformId.startsWith(it) } ->
+        R.drawable.ic_pf_pc
+    listOf("arcade", "mame", "fbneo", "neogeo", "cp").any { platformId.startsWith(it) } ->
+        R.drawable.ic_pf_arcade
+    listOf("3do", "jag", "amiga", "atari", "cdi", "odyssey", "channelf").any {
+        platformId.startsWith(it)
+    } -> R.drawable.ic_pf_handheld
+    else -> R.drawable.ic_store_platform
 }
 
 /**

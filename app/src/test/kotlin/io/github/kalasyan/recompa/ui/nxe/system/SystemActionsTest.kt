@@ -31,6 +31,14 @@ class SystemActionsTest {
 
     private val allIds = listOf("audio", "storage", "display", "refresh", "about")
 
+    private val allActions = listOf(
+        SystemAction.Audio,
+        SystemAction.Storage,
+        SystemAction.Display,
+        SystemAction.Refresh,
+        SystemAction.About,
+    )
+
     @Test
     fun everySystemTileIdResolvesToExactlyOneAction() {
         for (id in allIds) {
@@ -66,7 +74,7 @@ class SystemActionsTest {
 
     @Test
     fun everySystemActionRunsInsideTheGuardWithZeroEscapingExceptions() {
-        for (action in SystemAction.entries) {
+        for (action in allActions) {
             // 1. healthy handler executes and reports no failure
             var ran = false
             var failed: String? = null

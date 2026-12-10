@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseIn
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -39,10 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,21 +73,22 @@ import io.github.kalasyan.recompa.ui.nxe.NxeButton
 import io.github.kalasyan.recompa.ui.nxe.NxeChip
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.NxeFont
-import io.github.kalasyan.recompa.ui.nxe.NxeLayout
+import io.github.kalasyan.recompa.ui.nxe.nxeCutoutPadding
 import io.github.kalasyan.recompa.ui.nxe.SectionTitle
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import io.github.kalasyan.recompa.ui.nxe.toast.NxeToastState
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * The Game Details screen — a glossy NXE panel that unfolds in place of the deck
- * (title scale-Y unfold + fade, exactly like the reference `NXEModal.Show()`), carrying:
- * the cover with gloss and floor reflection, Play / Download / Update with the download's
- * progress inside the button, the achievement-style toast hooks, the SAF game-files
- * wizard, Versions & Rollback, and Pin to Favorites.
+ * Game Details — a full-screen immersive NXE/NPE view (never a floating grey popup):
+ * the artwork bleeds edge-to-edge behind the notch (blurred + vignetted), the left
+ * column carries the uncropped box art in a glossy glass-bevel frame with a floor
+ * reflection and readable platform/port-type/installed/version tags, and the right
+ * column is the large title, `\u2190 Back` (hardware/gesture Back too), the authentic
+ * NXE action list of full-width glossy bars with glowing green focus, the scrollable
+ * overview and the port's source/signing info.
  */
 @Composable
 fun GameDetailsModal(
@@ -106,8 +109,8 @@ fun GameDetailsModal(
     LaunchedEffect(Unit) {
         NxeSound.play("select")
         titlePop.snapTo(0f)
-        titlePop.animateTo(1f, tween(250, easing = EaseOutCubic))
-        progress.animateTo(1f, tween(250, easing = EaseOutCubic))
+        titlePop.animateTo(1f, tween(300, easing = EaseOutCubic))
+        progress.animateTo(1f, tween(300, easing = EaseOutCubic))
     }
     val close: () -> Unit = {
         NxeSound.play("back")
@@ -128,25 +131,28 @@ fun GameDetailsModal(
     }
 
     Box(Modifier.fillMaxSize()) {
-        // Scrim: tap to dismiss — but only outside the panel (the content area
-        // absorbs its own taps, so pressing a description or a gap never closes).
+        // Full-bleed artwork backdrop: edge-to-edge behind the cutout, tap to dismiss.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(progress.value * 0.62f)
-                .background(Color.Black)
-                .pointerInput(Unit) { detectTapGestures(onTap = { currentClose() }) },
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
                 .alpha(progress.value)
-                .padding(horizontal = (24f * k).dp)
-                .pointerInput(Unit) { detectTapGestures { } },
-            horizontalAlignment = Alignment.Start,
+                .pointerInput(Unit) { detectTapGestures(onTap = { currentClose() }) },
         ) {
-            DetailsPanel(
+            DetailsBackdrop(entry = entry, k = k)
+        }
+        // Foreground: cutout padding so tags/title/bars never sit under the camera hole.
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .nxeCutoutPadding()
+                .alpha(progress.value)
+                .padding(start = (54f * k).dp, top = (30f * k).dp, end = (54f * k).dp, bottom = (30f * k).dp)
+                // Absorbs taps on empty space: only the backdrop outside closes.
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            DetailsCoverColumn(entry = entry, k = k, manager = manager)
+            Spacer(Modifier.width((40f * k).dp))
+            DetailsBody(
                 entry = entry,
                 manager = manager,
                 favorite = favorite,
@@ -168,241 +174,142 @@ private fun Modifier.graphicsLayerUnfold(progress: Float): Modifier = this.then(
 )
 
 /**
- * The glossy NXE panel: a `nxe_blade_dark` chrome header carrying the large nxd title,
- * Close and the B hint, then a two-column landscape body — left: high-res box art with
- * gloss + masked reflection, platform/port-type and installed-state badges; right: the
- * finger-friendly (≥48dp) glossy action buttons with a glowing green border, then the
- * scrollable description and the expandable version list / game-files wizard.
+ * The full-bleed backdrop: the game's own artwork cropped to the screen, darkened and
+ * blurred (real gaussian on API 31+, tinted fill below), then a radial vignette plus a
+ * vertical scrim so white NXE type stays readable over any cover.
  */
 @Composable
-private fun DetailsPanel(
-    entry: GameEntry,
-    manager: InstallManager,
-    favorite: Boolean,
-    k: Float,
-    toast: NxeToastState,
-    onFavorite: () -> Unit,
-    onClose: () -> Unit,
-    titleProgress: Float,
-) {
-    val phases by manager.phases.collectAsStateWithLifecycle()
-    val port = entry.port
-    val revision by manager.revision.collectAsStateWithLifecycle()
-    var pickedRepo by remember(port.id) { mutableStateOf<String?>(null) }
-    val fallbackFork = remember(port, revision) { pickFork(manager, port) }
-    val selectedFork = port.versions.firstOrNull { it.repo == pickedRepo } ?: fallbackFork
-    val phase = phases[port.id] ?: InstallPhase.Idle
-    val status = remember(manager, revision, port) { manager.status(port) }
-    val palette = NxeColors.palette
-    var showVersions by remember(port.id) { mutableStateOf(false) }
-    var showFiles by remember(port.id) { mutableStateOf(false) }
-
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape((10f * k).dp)),
-    ) {
-        Image(
-            painter = painterResource(R.drawable.nxe_panel_bg),
+private fun DetailsBackdrop(entry: GameEntry, k: Float) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AsyncImage(
+            model = entry.coverUrl,
             contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                Color.Black.copy(alpha = 0.60f),
+                BlendMode.Modulate,
+            ),
+            placeholder = painterResource(R.drawable.ic_tile_placeholder),
+            error = painterResource(R.drawable.ic_tile_placeholder),
+            modifier = Modifier
+                .fillMaxSize()
+                .blur((36f * k).dp),
         )
-
-        Column(Modifier.fillMaxWidth()) {
-            // ------------------------------------------- glossy chrome header
-            Box(Modifier.fillMaxWidth()) {
-                Image(
-                    painter = painterResource(R.drawable.nxe_blade_dark),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.matchParentSize(),
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = (22f * k).dp, vertical = (14f * k).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = entry.port.game,
-                        color = palette.text,
-                        fontFamily = NxeFont,
-                        fontSize = (40f * k).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .graphicsLayerUnfold(titleProgress),
+        // Radial vignette: transparent at the centre, near-black at the corners.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.28f),
+                            1f to Color.Black.copy(alpha = 0.86f),
+                            center = center,
+                            radius = size.maxDimension * 0.75f,
+                        ),
                     )
-                    GamepadHintRow(
-                        hints = listOf(PadHint("B", "Close")),
-                        modifier = Modifier.padding(end = (12f * k).dp),
-                    )
-                    NxeButton(label = "Close", onClick = onClose, k = k)
-                }
-            }
-
-            // ---------------------------------------------------- two columns
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = (22f * k).dp, vertical = (18f * k).dp)
-                    .heightIn(max = (540f * k).dp),
-            ) {
-                // Left: box art + badges.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy((10f * k).dp),
-                ) {
-                    DetailsCover(entry = entry, k = k)
-                    Row(horizontalArrangement = Arrangement.spacedBy((8f * k).dp)) {
-                        NxeChip(label = entry.typeName, k = k)
-                        NxeChip(label = entry.platformName, k = k)
-                    }
-                    Text(
-                        text = statusLabel(status, phase),
-                        fontFamily = NxeFont,
-                        fontSize = (17f * k).sp,
-                        color = palette.emerald,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width((24f * k).dp))
-                // Right: big glossy actions, then scrollable description / versions.
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy((12f * k).dp),
-                ) {
-                    DetailsActions(
-                        entry = entry,
-                        fork = selectedFork,
-                        manager = manager,
-                        k = k,
-                        toast = toast,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy((10f * k).dp)) {
-                        NxeButton(
-                            label = if (showFiles) "Close Wizard" else "Game Files Wizard",
-                            onClick = { showFiles = !showFiles },
-                            glow = true,
-                            k = k,
-                        )
-                        NxeButton(
-                            label = if (showVersions) "Hide Versions" else "Versions & Rollback",
-                            onClick = { showVersions = !showVersions },
-                            glow = true,
-                            k = k,
-                        )
-                    }
-                    NxeButton(
-                        label = if (favorite) "Pinned" else "Pin to Favorites",
-                        onClick = onFavorite,
-                        accent = favorite,
-                        glow = !favorite,
-                        k = k,
-                    )
-                    port.description?.let { description ->
-                        SectionTitle("About", k = k)
-                        Text(
-                            text = description.trim(),
-                            fontFamily = NxeFont,
-                            fontSize = (18f * k).sp,
-                            color = NxeColors.textDim,
-                            lineHeight = (26f * k).sp,
-                        )
-                    }
-                    if (showVersions) {
-                        DetailsVersions(
-                            port = port,
-                            selected = selectedFork,
-                            onSelect = { pickedRepo = it.repo },
-                            manager = manager,
-                            k = k,
-                        )
-                        DetailsReleases(
-                            port = port,
-                            fork = selectedFork,
-                            manager = manager,
-                            k = k,
-                            toast = toast,
-                        )
-                    }
-                    if (showFiles) {
-                        DetailsFilesSection(port = port, fork = selectedFork, k = k)
-                    }
-                    Spacer(Modifier.height((24f * k).dp))
-                }
-            }
-        }
+                },
+        )
+        // Vertical scrim: darker top and bottom for the title/back/tags.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.48f),
+                            Color.Black.copy(alpha = 0.18f),
+                            Color.Black.copy(alpha = 0.72f),
+                        ),
+                    ),
+                ),
+        )
     }
 }
 
-/** Installed version, else recommended, else the only one with a release. */
-private fun pickFork(manager: InstallManager, port: Port): Fork {
-    val versions = port.versions
-    return manager.installedFork(port)?.takeIf { it in versions }
-        ?: port.recommendedFork?.takeIf { it in versions }
-        ?: versions.firstOrNull()
-        ?: port.forks.first()
-}
-
+/**
+ * Left column: the uncropped cover in a glossy glass-bevel frame (blurred fill behind
+ * `ContentScale.Fit`, so poster proportions are never decapitated), the restrained
+ * floor reflection, and the readable platform / port-type / installed / version tags.
+ */
 @Composable
-private fun DetailsCover(entry: GameEntry, k: Float) {
-    val faceW = 240f * k
-    val faceH = 324f * k
+private fun DetailsCoverColumn(entry: GameEntry, k: Float, manager: InstallManager) {
+    val palette = NxeColors.palette
+    val port = entry.port
+    val revision by manager.revision.collectAsStateWithLifecycle()
+    val status = remember(manager, revision, port) { manager.status(port) }
+    val phase = (manager.phases.collectAsStateWithLifecycle().value)[port.id] ?: InstallPhase.Idle
+    val installedTag = remember(manager, revision, port) {
+        manager.installedFork(port)?.let { manager.installedTag(port, it) }
+    }
+    val versionTag = installedTag ?: port.recommendedFork?.release?.tag ?: port.versions.firstOrNull()?.release?.tag
+    val faceW = 300f * k
+    val faceH = 405f * k
     val shape = RoundedCornerShape((10f * k).dp)
-    Column {
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy((10f * k).dp),
+    ) {
+        // Cover card: blurred fill + strictly uncropped Fit + gloss + bevel.
         Box(
             Modifier
                 .width(faceW.dp)
                 .height(faceH.dp)
                 .clip(shape),
         ) {
-            AsyncImage(
-                model = entry.coverUrl,
-                contentDescription = entry.port.game,
-                contentScale = ContentScale.Crop,
-                placeholder = painterResource(R.drawable.nxe_tile_face),
-                error = painterResource(R.drawable.nxe_tile_face),
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Gloss across the top third.
+            Box(Modifier.fillMaxSize().background(palette.black)) {
+                AsyncImage(
+                    model = entry.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                        Color.Black.copy(alpha = 0.55f),
+                        BlendMode.Modulate,
+                    ),
+                    placeholder = painterResource(R.drawable.ic_tile_placeholder),
+                    error = painterResource(R.drawable.ic_tile_placeholder),
+                    modifier = Modifier.fillMaxSize().blur((24f * k).dp),
+                )
+                AsyncImage(
+                    model = entry.coverUrl,
+                    contentDescription = entry.port.game,
+                    contentScale = ContentScale.Fit,
+                    placeholder = painterResource(R.drawable.ic_tile_placeholder),
+                    error = painterResource(R.drawable.ic_tile_placeholder),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height((faceH * 0.34f).dp)
+                    .height((faceH * 0.30f).dp)
                     .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
                         ),
                     ),
             )
-            // Rounded glass bevel: subtle highlight border.
             Box(
                 Modifier
                     .matchParentSize()
-                    .border((2f * k).dp, Color.White.copy(alpha = 0.30f), shape),
+                    .border((2f * k).dp, Color.White.copy(alpha = 0.32f), shape),
             )
         }
-        // Floor reflection: mirrored, aggressively faded — alpha mask 0.22 at the
-        // tile edge → 0 within a quarter of its height (never washes out the panel).
+        // Restrained floor reflection — masked to nothing within a quarter of its height.
         Box(
             Modifier
                 .offset(y = (4f * k).dp)
                 .width(faceW.dp)
-                .height((60f * k).dp)
+                .height((56f * k).dp)
                 .clipToBounds()
                 .graphicsLayer { scaleY = -1f }
                 .drawWithContent {
                     drawContent()
                     drawRect(
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.22f),
+                        brush = Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.20f),
                             1f to Color.White.copy(alpha = 0f),
                         ),
                         blendMode = BlendMode.DstIn,
@@ -420,14 +327,174 @@ private fun DetailsCover(entry: GameEntry, k: Float) {
                 Modifier
                     .matchParentSize()
                     .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                        Brush.verticalGradient(
                             0f to Color.Transparent,
                             1f to Color.Black.copy(alpha = 0.9f),
                         ),
                     ),
             )
         }
+        // Readable tags: platform, port type, installed state, version.
+        Row(horizontalArrangement = Arrangement.spacedBy((8f * k).dp)) {
+            NxeChip(label = entry.platformName, k = k)
+            NxeChip(label = entry.typeName, k = k)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy((8f * k).dp)) {
+            NxeChip(label = statusLabel(status, phase), k = k)
+            versionTag?.let { NxeChip(label = "v$it", k = k) }
+        }
     }
+}
+
+/**
+ * The right column: `\u2190 Back`, the large title, the NXE action list (full-width
+ * glossy bars — primary action wears the glowing green focus gradient and carries the
+ * inline download progress + Cancel), the expandable Game Files / Versions sections,
+ * the scrollable Overview and the port source/signing info.
+ */
+@Composable
+private fun DetailsBody(
+    entry: GameEntry,
+    manager: InstallManager,
+    favorite: Boolean,
+    k: Float,
+    toast: NxeToastState,
+    onFavorite: () -> Unit,
+    onClose: () -> Unit,
+    titleProgress: Float,
+) {
+    val port = entry.port
+    val revision by manager.revision.collectAsStateWithLifecycle()
+    var pickedRepo by remember(port.id) { mutableStateOf<String?>(null) }
+    val fallbackFork = remember(port, revision) { pickFork(manager, port) }
+    val selectedFork = port.versions.firstOrNull { it.repo == pickedRepo } ?: fallbackFork
+    var showVersions by remember(port.id) { mutableStateOf(false) }
+    var showFiles by remember(port.id) { mutableStateOf(false) }
+    val palette = NxeColors.palette
+
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy((10f * k).dp),
+    ) {
+        // Back affordance + gamepad legend (hardware/gesture Back is wired too).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.glass)
+                    .border(1.dp, palette.hairline, RoundedCornerShape(50))
+                    .clickable {
+                        NxeSound.play("back")
+                        onClose()
+                    }
+                    .padding(horizontal = (16f * k).dp, vertical = (8f * k).dp),
+            ) {
+                Text(
+                    text = "\u2190 Back",
+                    color = Color.White,
+                    fontFamily = NxeFont,
+                    fontSize = (20f * k).sp,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            GamepadHintRow(
+                hints = listOf(PadHint("B", "Close")),
+                modifier = Modifier.padding(end = (6f * k).dp),
+            )
+        }
+
+        // Large title.
+        Text(
+            text = entry.port.game,
+            color = Color.White,
+            fontFamily = NxeFont,
+            fontSize = (44f * k).sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    offset = androidx.compose.ui.geometry.Offset(1.5f * k, 2.5f * k),
+                    blurRadius = 6f * k,
+                ),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayerUnfold(titleProgress),
+        )
+
+        DetailsActionList(
+            entry = entry,
+            fork = selectedFork,
+            manager = manager,
+            k = k,
+            toast = toast,
+            favorite = favorite,
+            onFavorite = onFavorite,
+            showFiles = showFiles,
+            onToggleFiles = { showFiles = !showFiles },
+            showVersions = showVersions,
+            onToggleVersions = { showVersions = !showVersions },
+            onSelectVersion = { picked -> pickedRepo = picked.repo },
+        )
+
+        port.description?.let { description ->
+            SectionTitle("Overview", k = k)
+            Text(
+                text = description.trim(),
+                fontFamily = NxeFont,
+                fontSize = (18f * k).sp,
+                color = Color.White.copy(alpha = 0.86f),
+                lineHeight = (26f * k).sp,
+            )
+        }
+
+        // Port source / signing info.
+        SectionTitle("Port source", k = k)
+        Text(
+            text = forkLabel(selectedFork),
+            fontFamily = NxeFont,
+            fontSize = (17f * k).sp,
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = selectedFork.repo,
+            fontFamily = NxeFont,
+            fontSize = (15f * k).sp,
+            color = Color.White.copy(alpha = 0.62f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        selectedFork.signerSha256?.let { sha ->
+            Text(
+                text = "Signing key ${sha.take(10)}\u2026${sha.takeLast(8)}",
+                fontFamily = NxeFont,
+                fontSize = (15f * k).sp,
+                color = Color.White.copy(alpha = 0.62f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height((24f * k).dp))
+    }
+}
+
+/** Installed version, else recommended, else the only one with a release. */
+private fun pickFork(manager: InstallManager, port: Port): Fork {
+    val versions = port.versions
+    return manager.installedFork(port)?.takeIf { it in versions }
+        ?: port.recommendedFork?.takeIf { it in versions }
+        ?: versions.firstOrNull()
+        ?: port.forks.first()
 }
 
 private fun statusLabel(status: PortStatus, phase: InstallPhase): String =
@@ -448,18 +515,27 @@ private fun statusLabel(status: PortStatus, phase: InstallPhase): String =
     }
 
 /**
- * Play / Install / Update for the picked version with live download progress inside the
- * button, pause / resume / cancel, the failure notes (downgrade and conflicts need an
- * uninstall first, wired straight through), and the held/blocked warnings. Completing a
- * download fires the achievement-style toast.
+ * The NXE action list: full-width glossy bars with glowing green focus. The primary
+ * action (Play / Download & Install / Update / Pause / Resume / Retry …) wears the
+ * reference's focus gradient `#BDD3A1 \u2192 #5D9809 \u2192 #6D9A17` with the emerald
+ * glow halo and carries the download's inline progress + a Cancel bar; below it sit
+ * Game Files Setup (SAF wizard), Versions & Rollback and Add/Remove Favorites as
+ * plain glass bars, then the expandable sections themselves.
  */
 @Composable
-private fun DetailsActions(
+private fun DetailsActionList(
     entry: GameEntry,
     fork: Fork,
     manager: InstallManager,
     k: Float,
     toast: NxeToastState,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    showFiles: Boolean,
+    onToggleFiles: () -> Unit,
+    showVersions: Boolean,
+    onToggleVersions: () -> Unit,
+    onSelectVersion: (Fork) -> Unit,
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as RecompaApplication }
@@ -474,7 +550,7 @@ private fun DetailsActions(
     val statusEntry = entry.copy(status = status)
     val palette = NxeColors.palette
 
-    // Toast when a download finishes (Installing → Idle with the package present).
+    // Toast when a download finishes (Installing \u2192 Idle with the package present).
     var wasBusy by remember(port.id) { mutableStateOf(false) }
     LaunchedEffect(phase) {
         val busy = phase is InstallPhase.Downloading || phase is InstallPhase.Installing ||
@@ -522,95 +598,243 @@ private fun DetailsActions(
         null -> null
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy((10f * k).dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy((9f * k).dp)) {
+        // ------------------------------------------- primary bar + cancel
         if (primary != null) {
-            Box {
-                NxeButton(label = primary.label, onClick = onClick, glow = true, k = k)
-                // In-button progress strip while the download runs.
-                val progress = when (phase) {
-                    is InstallPhase.Downloading -> phase.progress
-                    is InstallPhase.Paused -> phase.progress
-                    else -> null
-                }
-                if (progress != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height((4f * k).dp)
-                            .background(Color.Black.copy(alpha = 0.45f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(palette.emerald),
-                        )
-                    }
-                } else if (phase is InstallPhase.Verifying || phase is InstallPhase.Installing) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height((4f * k).dp),
-                        color = palette.emerald,
-                        trackColor = Color.Black.copy(alpha = 0.45f),
-                    )
-                }
+            val downloadProgress = when (phase) {
+                is InstallPhase.Downloading -> phase.progress
+                is InstallPhase.Paused -> phase.progress
+                else -> null
             }
-        }
-        if (phase is InstallPhase.Downloading || phase is InstallPhase.Paused) {
-            NxeButton(
-                label = "Cancel",
-                onClick = { manager.cancelDownload(port.id) },
-                accent = false,
-                compact = true,
+            val indeterminate = phase is InstallPhase.Verifying || phase is InstallPhase.Installing
+            DetailsBar(
+                label = primary.label,
                 k = k,
+                onClick = onClick,
+                primary = true,
+                progress = downloadProgress,
+                indeterminate = indeterminate,
             )
         }
-    }
+        if (phase is InstallPhase.Downloading || phase is InstallPhase.Paused) {
+            DetailsBar(
+                label = "Cancel",
+                k = k,
+                onClick = { manager.cancelDownload(port.id) },
+            )
+        }
 
-    // A failed attempt that Android only clears with an uninstall first.
-    if (phase is InstallPhase.Failed && phase.error.needsUninstall()) {
-        Text(
-            text = errorLabel(phase.error) { it.message ?: "Error" },
-            fontFamily = NxeFont,
-            fontSize = (16f * k).sp,
-            color = palette.warning,
-        )
-        NxeButton(
-            label = "Uninstall and reinstall",
-            onClick = { manager.uninstallToReinstall(port)?.let(startSafely) },
-            compact = true,
-            k = k,
-        )
-    } else if (phase is InstallPhase.Failed) {
-        Text(
-            text = errorLabel(phase.error) { it.message ?: "Error" },
-            fontFamily = NxeFont,
-            fontSize = (16f * k).sp,
-            color = palette.warning,
-        )
-    }
-
-    if (status.installed) {
-        fork.blockedReason(installedTag)?.let { blocked ->
+        // A failed attempt that Android only clears with an uninstall first.
+        if (phase is InstallPhase.Failed && phase.error.needsUninstall()) {
             Text(
-                text = blocked.reason?.let {
-                    stringResource(R.string.status_blocked_reason, installedTag.orEmpty(), it)
-                } ?: stringResource(R.string.status_blocked, installedTag.orEmpty()),
+                text = errorLabel(phase.error) { it.message ?: "Error" },
+                fontFamily = NxeFont,
+                fontSize = (16f * k).sp,
+                color = palette.warning,
+            )
+            DetailsBar(
+                label = "Uninstall and reinstall",
+                k = k,
+                onClick = { manager.uninstallToReinstall(port)?.let(startSafely) },
+            )
+        } else if (phase is InstallPhase.Failed) {
+            Text(
+                text = errorLabel(phase.error) { it.message ?: "Error" },
                 fontFamily = NxeFont,
                 fontSize = (16f * k).sp,
                 color = palette.warning,
             )
         }
-        if (held) {
-            Text(
-                text = stringResource(R.string.status_held, installedTag.orEmpty()),
-                fontFamily = NxeFont,
-                fontSize = (16f * k).sp,
-                color = NxeColors.muted,
+
+        if (status.installed) {
+            fork.blockedReason(installedTag)?.let { blocked ->
+                Text(
+                    text = blocked.reason?.let {
+                        stringResource(R.string.status_blocked_reason, installedTag.orEmpty(), it)
+                    } ?: stringResource(R.string.status_blocked, installedTag.orEmpty()),
+                    fontFamily = NxeFont,
+                    fontSize = (16f * k).sp,
+                    color = palette.warning,
+                )
+            }
+            if (held) {
+                Text(
+                    text = stringResource(R.string.status_held, installedTag.orEmpty()),
+                    fontFamily = NxeFont,
+                    fontSize = (16f * k).sp,
+                    color = NxeColors.muted,
+                )
+            }
+        }
+
+        // ------------------------------------------- the rest of the blade list
+        DetailsBar(
+            label = if (showFiles) "Close Game Files Setup" else "Game Files Setup",
+            k = k,
+            onClick = onToggleFiles,
+            active = showFiles,
+            trailing = if (showFiles) "\u25be" else "\u25b8",
+        )
+        DetailsBar(
+            label = if (showVersions) "Hide Versions & Rollback" else "Versions & Rollback",
+            k = k,
+            onClick = onToggleVersions,
+            active = showVersions,
+            trailing = if (showVersions) "\u25be" else "\u25b8",
+        )
+        DetailsBar(
+            label = if (favorite) "Remove from Favorites" else "Add to Favorites",
+            k = k,
+            onClick = onFavorite,
+            active = favorite,
+        )
+
+        if (showVersions) {
+            DetailsVersions(
+                port = port,
+                selected = fork,
+                onSelect = onSelectVersion,
+                manager = manager,
+                k = k,
             )
+        }
+        if (showFiles) {
+            DetailsFilesSection(port = port, fork = fork, k = k)
+        }
+    }
+}
+
+/**
+ * One full-width NXE action bar: glossy dark glass by default, the emerald focus
+ * gradient + glow halo on [primary], a tinted state while its section is open
+ * ([active]), inline download progress ([progress]) or an indeterminate strip
+ * ([indeterminate]) along the bottom edge, and a dimmed inert look when there is
+ * no [onClick].
+ */
+@Composable
+private fun DetailsBar(
+    label: String,
+    k: Float,
+    onClick: (() -> Unit)?,
+    primary: Boolean = false,
+    active: Boolean = false,
+    trailing: String? = null,
+    progress: Float? = null,
+    indeterminate: Boolean = false,
+) {
+    val palette = NxeColors.palette
+    val shape = RoundedCornerShape((6f * k).dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height((48f * k).dp)
+            .clip(shape)
+            .background(
+                when {
+                    primary -> Brush.verticalGradient(
+                        listOf(Color(0xFFBDD3A1), Color(0xFF5D9809), Color(0xFF6D9A17)),
+                    )
+                    active -> Brush.verticalGradient(
+                        listOf(
+                            palette.selectGreen.copy(alpha = 0.55f),
+                            palette.selectGreenDeep.copy(alpha = 0.55f),
+                        ),
+                    )
+                    else -> Brush.verticalGradient(
+                        listOf(Color(0xFF2C343C), Color(0xFF171C21)),
+                    )
+                },
+            )
+            .border(
+                width = (1.2f * k).dp,
+                color = when {
+                    primary -> Color.White.copy(alpha = 0.40f)
+                    active -> Color.White.copy(alpha = 0.50f)
+                    else -> Color.White.copy(alpha = 0.22f)
+                },
+                shape = shape,
+            )
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable {
+                        NxeSound.play("select")
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .alpha(if (onClick != null) 1f else 0.55f)
+            .padding(horizontal = (20f * k).dp)
+            // Glowing green focus halo — outermost so the blur is never clipped away.
+            .then(
+                if (primary && onClick != null) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = shape,
+                        ambientColor = palette.emerald,
+                        spotColor = palette.emerald,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontFamily = NxeFont,
+                fontSize = (23f * k).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = Color.Black.copy(alpha = if (primary) 0.35f else 0.7f),
+                        offset = androidx.compose.ui.geometry.Offset(0.8f * k, 1.4f * k),
+                        blurRadius = 3f * k,
+                    ),
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            if (trailing != null) {
+                Text(
+                    text = trailing,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontFamily = NxeFont,
+                    fontSize = (20f * k).sp,
+                    maxLines = 1,
+                )
+            }
+        }
+        // Inline progress along the bar's bottom edge.
+        if (progress != null || indeterminate) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((4f * k).dp)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+            ) {
+                if (progress != null) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(palette.emerald),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                        color = palette.emerald,
+                        trackColor = Color.Transparent,
+                    )
+                }
+            }
         }
     }
 }

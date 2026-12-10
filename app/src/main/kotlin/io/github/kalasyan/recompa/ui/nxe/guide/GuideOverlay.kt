@@ -6,7 +6,6 @@ import androidx.compose.animation.core.EaseOutBack
 import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -42,15 +42,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.DashboardData
 import io.github.kalasyan.recompa.ui.nxe.GameEntry
@@ -67,21 +64,22 @@ import kotlinx.coroutines.delay
 
 /** The four Guide tabs, in the order the reference blade lays them out. */
 enum class GuideTab(val label: String) {
-    SEARCH("Quick Search"),
+    SEARCH("Search"),
     RECENT("My Games"),
-    DOWNLOADS("Active Downloads"),
-    SETTINGS("Settings"),
+    DOWNLOADS("Downloads"),
+    SETTINGS("Quick Settings"),
 }
 
 /**
- * The Xbox Guide overlay — joecons97's `GuideMenuManager` + `NXEGuideLayoutGroup`,
- * ported1:1: side-by-side542×315 blade pages peeking ±40px from the focused one with
- * y-scale `0.96^distance`, the whole group popping in from scale0.8 (EaseOutBack) while
- * the inner row unfolds from scaleX0.5 a beat later, `HUD_open` / `HUD_close` cues, the
- * clock ticking in the focused panel's top-right corner, and the A/B action legends.
+ * The Xbox 360 Guide blade, dashx360-inspired but drawn entirely in Compose: crisp
+ * glossy dark-silver chrome (no stretched 9-patch PNGs), side-by-side 542×315 blade
+ * pages peeking ±40px from the focused one with y-scale `0.96^distance`, the group
+ * popping in from scale 0.8 (EaseOutBack) while the inner row unfolds from scaleX 0.5
+ * a beat later, `hud_open` / `hud_close` cues, a chip strip of crisp tabs in the
+ * focused panel's header, the clock ticking top-right, and the A/B action legends.
  *
- * The four tabs are ReNXE's: Quick Search, My Games/Recent, Active Downloads, Settings.
- * Opening lands on the middle tab — `Floor(BladeCount / 2)`, like the reference.
+ * The four tabs: Search, My Games, Downloads, Quick Settings. Opening lands on the
+ * middle tab — `Floor(BladeCount / 2)`, like the reference.
  */
 @Composable
 fun GuideOverlay(
@@ -127,7 +125,7 @@ fun GuideOverlay(
             .fillMaxSize()
             .zIndex(80f)
             .alpha(groupAlpha.value)
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .let { base ->
                 if (open) {
                     base.pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
@@ -202,7 +200,12 @@ fun GuideOverlay(
                     .height((NxeLayout.GUIDE_H * k).dp)
                     .zIndex(30f),
             ) {
-                GuideFocusChrome(k = k, title = GuideTab.entries[focus].label, onClose = onClose)
+                GuideFocusChrome(
+                    k = k,
+                    focus = focus,
+                    onSelectTab = { index -> focus = index },
+                    onClose = onClose,
+                )
             }
         }
     }
@@ -210,22 +213,45 @@ fun GuideOverlay(
 
 private fun absD(d: Int): Int = if (d < 0) -d else d
 
-/** The silver blade face (`nxe_blade_grey.png` stretched to the page). */
+/**
+ * The blade face: glossy translucent dark-silver Compose chrome — vertical steel
+ * gradient, a top sheen band and a hairline bevel. Replaces the old stretched
+ * `nxe_blade_grey` PNG, which smeared into a blurry grey box at blade size.
+ */
 @Composable
 private fun GuidePageBackground(k: Float) {
-    Image(
-        painter = painterResource(R.drawable.nxe_blade_grey),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier = Modifier
-            .width((NxeLayout.GUIDE_W * k).dp)
-            .height((NxeLayout.GUIDE_H * k).dp),
-    )
+    val shape = RoundedCornerShape((6f * k).dp)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF3E454B), Color(0xFF272C31), Color(0xFF1A1E22)),
+                ),
+            )
+            .border((1.2f * k).dp, Color.White.copy(alpha = 0.16f), shape),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height((NxeLayout.GUIDE_H * k * 0.30f).dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.13f), Color.Transparent),
+                    ),
+                ),
+        )
+    }
 }
 
-/** Title, live clock and the A/B legends of the focused page. */
+/**
+ * The focused blade's header: a crisp chip strip of the four tabs (the active one
+ * filled emerald), the live clock top-right, the glowing focus rail and the A/B
+ * legends. Tapping a chip switches blades with the BladeSwitch cue.
+ */
 @Composable
-private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
+private fun GuideFocusChrome(k: Float, focus: Int, onSelectTab: (Int) -> Unit, onClose: () -> Unit) {
     val palette = NxeColors.palette
     Box(Modifier.fillMaxSize()) {
     // Glowing green focus rail around the active page (the "active selection").
@@ -240,17 +266,65 @@ private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
                 shape = RoundedCornerShape((6f * k).dp),
             ),
     )
-    Text(
-        text = title,
-        color = palette.bladeDark,
-        fontFamily = NxeFont,
-        fontSize = (26f * k).sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = Modifier
-            .offset(x = (20f * k).dp, y = (10f * k).dp)
-            .width(((NxeLayout.GUIDE_W - 210f) * k).dp),
-    )
+            .offset(x = (14f * k).dp, y = (8f * k).dp)
+            .width(((NxeLayout.GUIDE_W - 150f) * k).dp),
+        horizontalArrangement = Arrangement.spacedBy((5f * k).dp),
+    ) {
+        GuideTab.entries.forEachIndexed { index, tab ->
+            val selected = index == focus
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape((4f * k).dp))
+                    .background(
+                        if (selected) {
+                            Brush.verticalGradient(
+                                listOf(palette.selectGreen, palette.selectGreenDeep),
+                            )
+                        } else {
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        },
+                    )
+                    .then(
+                        if (selected) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                (1f * k).dp,
+                                Color.White.copy(alpha = 0.22f),
+                                RoundedCornerShape((4f * k).dp),
+                            )
+                        },
+                    )
+                    .clickable {
+                        if (index != focus) {
+                            NxeSound.playBladeSwitch()
+                            onSelectTab(index)
+                        } else {
+                            NxeSound.play("focus")
+                        }
+                    }
+                    .padding(horizontal = (9f * k).dp, vertical = (4f * k).dp),
+            ) {
+                Text(
+                    text = tab.label,
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+                    fontFamily = NxeFont,
+                    fontSize = (15f * k).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = Color.Black.copy(alpha = 0.5f),
+                            offset = Offset(0.8f * k, 1.2f * k),
+                            blurRadius = 2.5f * k,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
     val clock = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
@@ -261,13 +335,13 @@ private fun GuideFocusChrome(k: Float, title: String, onClose: () -> Unit) {
     }
     Text(
         text = clock.format(now),
-        color = palette.bladeDark,
+        color = Color.White.copy(alpha = 0.85f),
         fontFamily = NxeFont,
-        fontSize = (24f * k).sp,
+        fontSize = (20f * k).sp,
         maxLines = 1,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .offset(x = (-16f * k).dp, y = (10f * k).dp),
+            .offset(x = (-14f * k).dp, y = (10f * k).dp),
     )
     // A/B legends only while a physical gamepad has been used.
     GamepadHintRow(

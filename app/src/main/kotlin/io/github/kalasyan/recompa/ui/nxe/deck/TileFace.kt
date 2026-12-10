@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -43,11 +45,12 @@ import io.github.kalasyan.recompa.ui.nxe.NxeFont
 import io.github.kalasyan.recompa.ui.nxe.NxeLayout
 
 /**
- * One deck tile, drawn like the reference `Tile.prefab`: face (cover, or the glossy
- * `nxe_tile_face` with a centred icon) inside a rounded glass bevel → bottom scrim with
- * the single-line shadowed name → gloss sheen → `nxe_tile_shadow` right edge → mirrored
- * floor reflection below, aggressively faded by an alpha mask (0.22 at the tile edge →
- * 0 within the first 28% of the reflection).
+ * One deck tile, drawn like the reference `Tile.prefab` but with crisp assets only:
+ * face (uncropped cover on a blurred-fill glass card, or a drawn steel panel with a
+ * vector glyph) inside a rounded glass bevel → bottom scrim with the single-line
+ * shadowed name → gloss sheen → drawn right-edge shade → mirrored floor reflection
+ * below, aggressively faded by an alpha mask (0.22 at the tile edge → 0 within the
+ * first 28% of the reflection).
  *
  * [k] is the layout scale in dp-per-reference-unit; [scale] (the deck's per-step scale)
  * is baked into every dimension here as `ref × k × scale` — real `width`/`height`
@@ -91,7 +94,7 @@ fun TileFace(
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
                 is DeckItem.Folder -> IconFace(
-                    icon = item.iconRes ?: R.drawable.nxe_ico_game,
+                    icon = item.iconRes ?: R.drawable.ic_store_platform,
                     label = item.label,
                     sub = item.sub,
                     k = innerK,
@@ -100,7 +103,7 @@ fun TileFace(
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
                 is DeckItem.Setting -> IconFace(item.iconRes, item.label, item.sub, innerK)
                 is DeckItem.Empty -> IconFace(
-                    icon = R.drawable.nxe_icon_gamelib,
+                    icon = R.drawable.ic_empty_library,
                     label = item.label,
                     sub = item.sub,
                     k = innerK,
@@ -185,15 +188,18 @@ fun TileFace(
                     )
                 }
             }
-            // Right-edge shadow strip from the prefab (PanelShadow.png).
-            Image(
-                painter = painterResource(R.drawable.nxe_tile_shadow),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier
+            // Right-edge shade, drawn (crisp at any density — no bitmap strip).
+            Box(
+                Modifier
                     .align(Alignment.CenterEnd)
-                    .width((32f * innerK).dp)
-                    .height(faceH.dp),
+                    .width((30f * innerK).dp)
+                    .height(faceH.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.42f),
+                        ),
+                    ),
             )
             if (focused) {
                 Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.06f)))
@@ -231,12 +237,14 @@ fun TileFace(
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
                 is DeckItem.Folder -> IconFace(
-                    item.iconRes ?: R.drawable.nxe_ico_game, item.label, null, innerK,
+                    item.iconRes ?: R.drawable.ic_store_platform, item.label, null, innerK,
                 )
                 is DeckItem.Update -> CoverFace(item.update.entry, innerK)
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
                 is DeckItem.Setting -> IconFace(item.iconRes, item.label, null, innerK)
-                is DeckItem.Empty -> IconFace(R.drawable.nxe_icon_gamelib, item.label, null, innerK)
+                is DeckItem.Empty -> IconFace(
+                    R.drawable.ic_empty_library, item.label, null, innerK,
+                )
             }
             Box(
                 Modifier
@@ -252,29 +260,61 @@ fun TileFace(
     }
 }
 
+/**
+ * The glossy NXE cover card: a subtly blurred/darkened fill of the same art behind a
+ * strictly uncropped `ContentScale.Fit` copy, so poster/case proportions (portrait
+ * box art like `[PROTOTYPE]`) are never decapitated — the letterbox zones read as a
+ * tinted extension of the art instead of black bars. On API 31+ `blur` renders the
+ * real gaussian fill; below that the darkened crop stands in.
+ */
 @Composable
 private fun CoverFace(entry: GameEntry, k: Float) {
     val palette = NxeColors.palette
     Box(Modifier.fillMaxSize().background(palette.black)) {
         AsyncImage(
             model = entry.coverUrl,
-            contentDescription = entry.port.game,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
-            placeholder = painterResource(R.drawable.nxe_tile_face),
-            error = painterResource(R.drawable.nxe_tile_face),
+            colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.55f), BlendMode.Modulate),
+            placeholder = painterResource(R.drawable.ic_tile_placeholder),
+            error = painterResource(R.drawable.ic_tile_placeholder),
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(26f * k.dp),
+        )
+        AsyncImage(
+            model = entry.coverUrl,
+            contentDescription = entry.port.game,
+            contentScale = ContentScale.Fit,
+            placeholder = painterResource(R.drawable.ic_tile_placeholder),
+            error = painterResource(R.drawable.ic_tile_placeholder),
             modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
+/**
+ * Group / settings tile: a drawn NXE glass panel (steel gradient + top sheen + hairline
+ * bevel — no bitmap texture) carrying a crisp vector glyph, the label on the bottom
+ * scrim (from [TileFace]) and the count/state as a glossy pill badge.
+ */
 @Composable
 private fun IconFace(icon: Int, label: String, sub: String?, k: Float) {
+    val palette = NxeColors.palette
     Box(Modifier.fillMaxSize()) {
-        Image(
-            painter = painterResource(R.drawable.nxe_tile_face),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF3A454F), Color(0xFF161B21))),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.42f to Color.White.copy(alpha = 0.04f),
+                    1f to Color.Transparent,
+                ),
+            ),
         )
         Image(
             painter = painterResource(icon),
@@ -282,24 +322,34 @@ private fun IconFace(icon: Int, label: String, sub: String?, k: Float) {
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(y = (-26f * k).dp)
-                .width((NxeLayout.TILE_W * k * 0.44f).dp)
-                .height((NxeLayout.TILE_H * k * 0.50f).dp),
+                .offset(y = (-30f * k).dp)
+                .width((NxeLayout.TILE_W * k * 0.40f).dp)
+                .height((NxeLayout.TILE_H * k * 0.46f).dp),
         )
         if (sub != null) {
-            Text(
-                text = sub,
-                color = Color.White.copy(alpha = 0.9f),
-                fontFamily = NxeFont,
-                fontSize = (22f * k).sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.Center)
-                    .offset(y = (NxeLayout.TILE_H * k * 0.26f).dp)
-                    .width((NxeLayout.TILE_W * k * 0.86f).dp),
-            )
+                    .offset(y = (NxeLayout.TILE_H * k * 0.27f).dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .border(
+                        (1.2f * k).dp,
+                        palette.emerald.copy(alpha = 0.65f),
+                        RoundedCornerShape(50),
+                    )
+                    .padding(horizontal = (14f * k).dp, vertical = (5f * k).dp),
+            ) {
+                Text(
+                    text = sub,
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontFamily = NxeFont,
+                    fontSize = (20f * k).sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

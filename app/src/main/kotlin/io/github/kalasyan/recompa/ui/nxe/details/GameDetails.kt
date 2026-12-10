@@ -146,9 +146,7 @@ fun GameDetailsModal(
                 .fillMaxSize()
                 .nxeCutoutPadding()
                 .alpha(progress.value)
-                .padding(start = (54f * k).dp, top = (30f * k).dp, end = (54f * k).dp, bottom = (30f * k).dp)
-                // Absorbs taps on empty space: only the backdrop outside closes.
-                .pointerInput(Unit) { detectTapGestures { } },
+                .padding(start = (54f * k).dp, top = (30f * k).dp, end = (54f * k).dp, bottom = (30f * k).dp),
         ) {
             DetailsCoverColumn(entry = entry, k = k, manager = manager)
             Spacer(Modifier.width((40f * k).dp))

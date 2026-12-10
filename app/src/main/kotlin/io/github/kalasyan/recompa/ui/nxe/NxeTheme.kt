@@ -17,13 +17,14 @@ import androidx.compose.ui.unit.sp
 import io.github.kalasyan.recompa.R
 
 /**
- * The authentic NXE palette, sampled from the real dashboard assets that ship in
- * `res/drawable-nodpi` (joecons97/Nostalgic-Xenia-Dashboard, ported 1:1):
+ * The authentic NXE palette, sampled from the NXE reference artwork the app ships
+ * (`nxe_bg.png` from riquenunes/pegasus-theme-npe — green wallpaper under the
+ * curved-horizon floor — plus the dashx360 guide chrome):
  *
  *  - [skyTop]/[floor] come from `nxe_bg.png` (green sky over a reflective floor),
- *  - [tileGreen] from `nxe_tile_face.png` (the glossy lime tile face),
- *  - [panel]/[panelEdge] from `nxe_panel_bg.png` (the navy settings/details panel),
- *  - [bladeGrey]/[bladeDark] from `nxe_blade_grey.png` / `nxe_blade_dark.png`,
+ *  - [tileGreen] from the reference's glossy lime tile face,
+ *  - [panel]/[panelEdge] from the reference's navy settings/details panel,
+ *  - [bladeGrey]/[bladeDark] from the reference's dark-silver blade chrome,
  *  - [selectGreen] sampled from the highlighted row of the reference screenshot.
  *
  * OLED mode ([NxePalette.oled]) replaces the sky/floor with pure black and keeps the

@@ -45,8 +45,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,26 +82,51 @@ import kotlinx.coroutines.launch
 
 enum class GuideTab(val label: String) {
     SEARCH("Search"),
-    RECENT("My Games"),
+    RECENT("Games"),
     DOWNLOADS("Downloads"),
-    SETTINGS("Quick Settings"),
+    SETTINGS("Settings"),
+}
+
+/**
+ * Row contrast palette (unit-tested WCAG): unfocused light-on-slate, focused
+ * white-on-highlighted-dark. Never dark text on a dark row, ever.
+ */
+internal object GuidePalette {
+    /** Unfocused row background — explicit slate under the real `nxe_row` art. */
+    val rowBase = Color(0xFF2A323B)
+
+    /** Unfocused label — ≈11.5:1 on [rowBase]. */
+    val rowText = Color(0xFFF0F4F8)
+
+    /** Unfocused secondary line — ≈7:1 on [rowBase]. */
+    val rowSub = Color(0xFFB9C6D2)
+
+    /** Focused row base under the40%-opacity real highlight art. */
+    val focusBase = Color(0xFF10161C)
+
+    /** Focused label — ≥5:1 across the whole highlight bar. */
+    val focusText = Color.White
 }
 
 /**
  * The REAL Xbox 360 Guide blade — built from extracted console chrome, never from
  * flat boxes:
  *
- *  - the shell is dashx360's authentic `StatePngs/games-blades.png` frame (glossy
- *    silver blade edges, transparent centre) with benderthemes'
- *    `guide-blade-overlay-edge-{left,right}` stacked side blades peeking behind it,
- *    which slide on every page flip;
- *  - the metallic header carries the glowing Xbox orb (dashx360 `nxe_orb`), the
- *    FULL current page title (never truncated), the live clock and a clean Close;
- *  - the page switcher is `◀ Search · My Games · Downloads · Quick Settings ▶`
- *    with the active tab wearing the real `button-tab-focus` white pill;
- *  - menu rows are the real `guide-panel1` silver-grey bars and the real
- *    `guide-panel1-focus` dark bar with the glossy green selection border;
- *  - `imePadding` keeps Search clear of the keyboard, pages slide/fade between
+ *  - the shell is a clean NXE slate panel with a hairline rim; the crooked
+ *    stretched `games-blades.png` frame is gone, while benderthemes'
+ *    `guide-blade-overlay-edge-{left,right}` side blades still peek behind it and
+ *    slide on every page flip;
+ *  - the BRIGHT light-silver metallic header carries the glowing Xbox orb
+ *    (dashx360 `nxe_orb`), the FULL current page title in dark ink, the live
+ *    clock and a clean Close;
+ *  - the page switcher is `◀ Search · Games · Downloads · Settings ▶`, maxLines=1
+ *    with ZERO ellipsis, the active tab wearing the real `button-tab-focus`
+ *    white pill;
+ *  - menu rows carry GUARANTEED contrast: light `#F0F4F8` on explicit slate
+ *    `#2A323B` under the real `guide-panel1` border art; the focused row wears
+ *    the real `guide-panel1-focus` highlight with white + drop-shadow text;
+ *  - the scrim consumes every tap while the blade is visible (open OR closing),
+ *    `imePadding` keeps Search clear of the keyboard, pages slide/fade between
  *    tabs, and closing runs the full fade + snap so no ghost blade is ever left
  *    over the dashboard.
  */
@@ -169,8 +196,14 @@ fun GuideOverlay(
             .alpha(groupAlpha.value)
             .background(Color.Black.copy(alpha = 0.72f))
             .let { base ->
-                if (open) {
-                    base.pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
+                // Consume DOWN/UP for as long as the blade is on screen — open OR
+                // mid-close — so no tap or drag ever bleeds through to the
+                // dashboard during the closing animation. A tap while open closes;
+                // a tap while closing is swallowed.
+                if (visible) {
+                    base.pointerInput(Unit) {
+                        detectTapGestures(onTap = { if (open) onClose() })
+                    }
                 } else {
                     base
                 }
@@ -224,24 +257,31 @@ fun GuideOverlay(
                         .alpha(0.92f),
                 )
 
-                // ---- the real dashx360 blades frame: silver L/R edges, open centre
-                Image(
-                    painter = painterResource(R.drawable.nxe_blades_frame),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // ---- opaque black panel base (the console's own guide-black is a
-                // solid black fill) so the dashboard never bleeds through the blade.
+                // ---- clean NXE blade body: slate panel with a hairline rim (the
+                // crooked stretched `games-blades.png` frame is gone for good; the
+                // real guide-blade-overlay side peeks above still flank the blade).
                 Box(
                     Modifier
                         .align(Alignment.Center)
                         .width((groupW * 0.74f).dp)
                         .height(groupH.dp)
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = (12f * gk).dp,
+                                topEnd = (12f * gk).dp,
+                            ),
+                        )
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xFF0C0F12), Color(0xFF050607)),
+                                listOf(Color(0xFF1B222A), Color(0xFF141A20)),
+                            ),
+                        )
+                        .border(
+                            (1f * gk).dp,
+                            Color.White.copy(alpha = 0.16f),
+                            RoundedCornerShape(
+                                topStart = (12f * gk).dp,
+                                topEnd = (12f * gk).dp,
                             ),
                         ),
                 )
@@ -323,7 +363,7 @@ fun GuideOverlay(
 /**
  * Metallic glossy header: glowing Xbox orb + FULL current page title on the left,
  * live clock + clean Close on the right, then the real-tab-pill page switcher
- * `◀ Search · My Games · Downloads · Quick Settings ▶` underneath.
+ * `◀ Search · Games · Downloads · Settings ▶` underneath.
  */
 @Composable
 private fun GuideHeader(
@@ -338,8 +378,10 @@ private fun GuideHeader(
             .fillMaxWidth()
             .height((82f * k).dp)
             .background(
+                // Bright metallic light-silver NXE header band — dark text on it,
+                // never another dark-on-dark strip.
                 Brush.verticalGradient(
-                    listOf(Color(0xFF4A535B), Color(0xFF2C333A), Color(0xFF1E242A)),
+                    listOf(Color(0xFFE8ECF0), Color(0xFFC9D2DC)),
                 ),
             ),
     ) {
@@ -350,17 +392,17 @@ private fun GuideHeader(
                 .height((26f * k).dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
                     ),
                 ),
         )
-        // Bottom hairline of the band.
+        // Dark hairline under the band (on silver, not white-on-dark).
         Box(
             Modifier
                 .fillMaxWidth()
                 .height((1f * k).dp)
                 .align(Alignment.BottomCenter)
-                .background(Color.White.copy(alpha = 0.25f)),
+                .background(Color.Black.copy(alpha = 0.30f)),
         )
 
         Column(Modifier.fillMaxSize()) {
@@ -380,12 +422,12 @@ private fun GuideHeader(
                 )
                 Text(
                     text = tab.label,
-                    color = Color.White,
+                    color = Color(0xFF16202A),
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
                     fontSize = (18f * k).sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Clip,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = (10f * k).dp),
@@ -400,7 +442,7 @@ private fun GuideHeader(
                 }
                 Text(
                     text = clock.format(now),
-                    color = Color(0xFFE8EEF2),
+                    color = Color(0xFF3A444E),
                     fontFamily = FontFamily.SansSerif,
                     fontSize = (14f * k).sp,
                     maxLines = 1,
@@ -410,8 +452,8 @@ private fun GuideHeader(
                     Modifier
                         .padding(start = (10f * k).dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border((1f * k).dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.45f))
+                        .border((1f * k).dp, Color(0xFF16202A).copy(alpha = 0.55f), RoundedCornerShape(50))
                         .clickable {
                             NxeSound.play("back")
                             onClose()
@@ -420,7 +462,7 @@ private fun GuideHeader(
                 ) {
                     Text(
                         text = "Close",
-                        color = Color.White,
+                        color = Color(0xFF16202A),
                         fontFamily = FontFamily.SansSerif,
                         fontSize = (13f * k).sp,
                         maxLines = 1,
@@ -469,12 +511,14 @@ private fun GuideHeader(
                         }
                         Text(
                             text = entry.label,
-                            color = if (active) Color(0xFF101418) else Color(0xFFC7D3DD),
+                            color = if (active) Color(0xFF101418) else Color(0xFF2E3842),
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             fontSize = (12.5f * k).sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            // ZERO ellipsis on16:9 /20:9 — the four short labels
+                            // always fit; Clip can never draw "…".
+                            overflow = TextOverflow.Clip,
                         )
                     }
                 }
@@ -509,9 +553,13 @@ private fun GuideArrow(k: Float, glyph: String, onClick: () -> Unit) {
 // --------------------------------------------------------------------- pages
 
 /**
- * A menu row in the REAL guide chrome: `guide-panel1` silver-grey bar normally,
- * `guide-panel1-focus` dark bar with the glossy green selection border when
- * selected — the authentic MC360 focus treatment, never a flat Compose box.
+ * A menu row with GUARANTEED contrast, wearing the real MC360 row art:
+ *
+ *  - unfocused: explicit dark slate `#2A323B` under the real `nxe_row` border
+ *    art, light `#F0F4F8` label (≈11.5:1 — never dark text on a dark row);
+ *  - focused: the real `nxe_row_focus` white/green-bordered highlight bar at
+ *    40% over `#10161C`, crisp `#FFFFFF` label with a black drop shadow
+ *    (≥5:1 across the whole bar, including its transparent edges).
  */
 @Composable
 private fun PageRow(
@@ -526,14 +574,15 @@ private fun PageRow(
             .fillMaxWidth()
             .height((40f * k).dp)
             .clip(RoundedCornerShape((4f * k).dp))
-            // The REAL MC360 row art, stretched to the row: `guide-panel1` grey bar
-            // normally; `guide-panel1-focus` dark bar + double green selection
-            // border when selected.
+            // Explicit base FIRST: `nxe_row` is a transparent-centred border art
+            // and would otherwise paint black-on-black over the dark blade.
+            .background(if (selected) GuidePalette.focusBase else GuidePalette.rowBase)
             .paint(
                 painterResource(
                     if (selected) R.drawable.nxe_row_focus else R.drawable.nxe_row,
                 ),
                 contentScale = ContentScale.FillBounds,
+                alpha = if (selected) 0.40f else 1f,
             )
             .clickable {
                 NxeSound.play("select")
@@ -544,21 +593,43 @@ private fun PageRow(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else Color(0xFF101418),
+            color = if (selected) GuidePalette.focusText else GuidePalette.rowText,
             fontFamily = FontFamily.SansSerif,
             fontSize = (17f * k).sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Clip,
+            style = TextStyle(
+                shadow = if (selected) {
+                    Shadow(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        offset = Offset(0.5f * k, 1f * k),
+                        blurRadius = 3f * k,
+                    )
+                } else {
+                    null
+                },
+            ),
             modifier = Modifier.weight(1f),
         )
         if (sub != null) {
             Text(
                 text = sub,
-                color = if (selected) Color.White else Color(0xFF2B3238),
+                color = if (selected) Color(0xFFE8EEF2) else GuidePalette.rowSub,
                 fontFamily = FontFamily.SansSerif,
                 fontSize = (14f * k).sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Clip,
+                style = TextStyle(
+                    shadow = if (selected) {
+                        Shadow(
+                            color = Color.Black.copy(alpha = 0.6f),
+                            offset = Offset(0.5f * k, 1f * k),
+                            blurRadius = 3f * k,
+                        )
+                    } else {
+                        null
+                    },
+                ),
                 modifier = Modifier.padding(start = (8f * k).dp),
             )
         }

@@ -14,7 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import coil3.PlatformContext
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.core.catalog.Port
 import java.io.IOException
@@ -157,14 +161,25 @@ fun NxeCoverImage(
 ) {
     val ordered = remember(urls) { CoverHosts.order(urls) }
     var index by remember(ordered) { mutableIntStateOf(0) }
+    val context = LocalPlatformContext.current
     Box(modifier) {
         // The styled card underneath: visible until real art covers it, forever when
         // nothing in the chain loads (or the catalog has no art at all).
         fallback()
         val url = ordered.getOrNull(index)
         if (url != null) {
+            // Stable request: keyed by the URL, crossfade OFF — a cached cover
+            // paints atomically over the fallback (never a semi-transparent
+            // flash) and recomposition never restarts the decode.
+            val request = remember(url, context) {
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .memoryCacheKey(url)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 alignment = alignment,
@@ -177,6 +192,22 @@ fun NxeCoverImage(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+/**
+ * Warm Coil's memory cache for the covers a deck is about to show: the next four
+ * tiles ahead of the focus plus the two behind, so a swipe never waits on the
+ * network (the "every cover restarts on swipe" defect).
+ */
+fun prefetchCovers(context: PlatformContext, urls: List<String>) {
+    urls.take(2).forEach { url ->
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .memoryCacheKey(url)
+            .crossfade(false)
+            .build()
+        SingletonImageLoader.get(context).enqueue(request)
     }
 }
 

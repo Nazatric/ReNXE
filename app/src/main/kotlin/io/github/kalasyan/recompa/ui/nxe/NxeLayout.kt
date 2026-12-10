@@ -103,11 +103,15 @@ object NxeLayout {
     private fun tileOverlap(step: Int): Float =
         if (step <= 0) 0f else if (step == 1) 0.01f else 1f - (1f - TILE_OVERLAP).pow(step)
 
-    /** Left edge of tile [step] (0 = focused), relative to [DECK_LEFT]. */
-    fun tileX(step: Int): Float {
+    /** Left edge of tile [step] (0 = focused), relative to [DECK_LEFT].
+     *  [tileW] is the per-deck face width: the wide NXE slot (464.3) for
+     *  folder/system decks, the portrait card width (235.7) for cover decks so
+     *  neighbouring portrait cards step by their own width instead of leaving a
+     *  giant gap across an unused4:3 slot. */
+    fun tileX(step: Int, tileW: Float = TILE_W): Float {
         var x = 0f
         for (i in 1..step) {
-            x += TILE_W * tileScale(i - 1) * (1f - tileOverlap(i))
+            x += tileW * tileScale(i - 1) * (1f - tileOverlap(i))
         }
         return x
     }
@@ -117,21 +121,23 @@ object NxeLayout {
      * conveyor: offset 0 anchors the hero, positive offsets step right along the floor
      * line (interpolated so a fractional focus glides smoothly), negative offsets slide
      * the outgoing tile off-screen to the LEFT so it can never cover the hero.
+     * [tileW] matches [tileX]: portrait decks travel by card width, folder decks by
+     * slot width.
      */
-    fun tileLeft(offset: Float): Float =
+    fun tileLeft(offset: Float, tileW: Float = TILE_W): Float =
         if (offset >= 0f) {
             if (offset <= 0f) 0f else {
                 val step = kotlin.math.floor(offset).toInt()
                 val frac = offset - step
-                val a = tileX(step)
-                val b = tileX(step + 1)
+                val a = tileX(step, tileW)
+                val b = tileX(step + 1, tileW)
                 a + (b - a) * frac
             }
         } else {
             // Full tile width of travel: at offset -1 the right edge sits exactly at the
             // hero's left edge (fully clear of it), and every point in between is left
             // of the hero's left edge in z-order terms (see [tileZ]).
-            offset * TILE_W
+            offset * tileW
         }
 
     /** Scale of the tile at [offset]: `0.79^offset` ahead, hero size while exiting. */
@@ -162,9 +168,9 @@ object NxeLayout {
     fun tileDrop(step: Int): Float = TILE_DROP * (1f - tileScale(step))
 
     /** Last step worth rendering before [x] leaves a surface of [widthRef] reference px. */
-    fun visibleSteps(widthRef: Float): Int {
+    fun visibleSteps(widthRef: Float, tileW: Float = TILE_W): Int {
         var step = 0
-        while (step < 40 && tileX(step) - tileX(0) < widthRef + TILE_W) step++
+        while (step < 40 && tileX(step, tileW) - tileX(0, tileW) < widthRef + tileW) step++
         return step
     }
 

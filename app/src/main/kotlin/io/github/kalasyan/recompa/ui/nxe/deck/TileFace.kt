@@ -132,7 +132,7 @@ fun TileFace(
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.72f),
+                                1f to Color.Black.copy(alpha = 0.78f),
                             ),
                         )
                         .padding(horizontal = (14f * innerK).dp, vertical = (10f * innerK).dp),
@@ -320,8 +320,10 @@ private fun CoverFace(entry: GameEntry, k: Float) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.52f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.72f),
+                        // Title overlay only: bottom 24% of the card, never an
+                        // opaque black footer block across the lower fifth.
+                        0.76f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.78f),
                     ),
                 ),
         )

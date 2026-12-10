@@ -210,7 +210,8 @@ class CoverArtTest {
         assertTrue("All Games folder", "store:all" in ids)
         assertTrue("Wii U folder", "platform:wiiu" in ids)
         val allGames = store.filterIsInstance<DeckItem.Folder>().first { it.id == "store:all" }
-        assertEquals(io.github.kalasyan.recompa.R.drawable.logo_allgames, allGames.iconRes)
+        // The real MC360 gamepad glyph — never a wordmark spelled out in the icon.
+        assertEquals(io.github.kalasyan.recompa.R.drawable.nxe_allgames, allGames.iconRes)
     }
 
     @Test

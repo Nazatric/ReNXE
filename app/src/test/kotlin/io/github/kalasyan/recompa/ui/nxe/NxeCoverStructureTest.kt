@@ -89,17 +89,20 @@ class NxeCoverStructureTest {
     @Test
     fun `the guide is built from real extracted console chrome`() {
         for (asset in listOf(
-            "nxe_blades_frame",   // dashx360 StatePngs/games-blades.png shell
             "nxe_guide_edge_l",   // benderthemes guide-blade-overlay-edge-left
             "nxe_guide_edge_r",
-            "nxe_row",            // benderthemes guide-panel1 (grey row)
-            "nxe_row_focus",      // guide-panel1-focus (green selection bar)
+            "nxe_row",            // benderthemes guide-panel1 (border art)
+            "nxe_row_focus",      // guide-panel1-focus (highlight bar)
             "nxe_tab_focus",      // button-tab-focus (white active pill)
             "nxe_orb",            // glowing Xbox orb
             "nxe_divider",        // guide-button-seperator
         )) {
             assertTrue("guide must use the real asset $asset", guide.contains(asset))
         }
+        assertFalse(
+            "the crooked stretched games-blades frame must stay deleted",
+            guide.contains("nxe_blades_frame"),
+        )
         assertTrue(
             "closing must snap to fully hidden (no ghosted Guide)",
             guide.contains("groupAlpha.snapTo(0f)"),
@@ -108,6 +111,17 @@ class NxeCoverStructureTest {
             "Search must never clip under the keyboard",
             guide.contains("imePadding()"),
         )
+        // Bright silver header, dark ink — never dark-on-dark.
+        assertTrue(guide.contains("0xFFE8ECF0"))
+        assertTrue(guide.contains("0xFF16202A"))
+        // Tabs: short labels, maxLines=1, Clip (zero ellipsis).
+        assertTrue(guide.contains("RECENT(\"Games\")"))
+        assertTrue(guide.contains("SETTINGS(\"Settings\")"))
+        assertTrue(guide.contains("TextOverflow.Clip"))
+        // Scrim consumes taps while visible (open OR closing) — bleed-through
+        // during the close animation is structurally impossible.
+        assertTrue(guide.contains("if (visible)"))
+        assertTrue(guide.contains("detectTapGestures"))
     }
 
     // ------------------------------------------------------------ defect E
@@ -128,6 +142,14 @@ class NxeCoverStructureTest {
         // Real console logos replaced them.
         assertTrue(present.any { it.startsWith("logo_xbox360") })
         assertTrue(present.any { it.startsWith("logo_wiiu") })
-        assertTrue(present.any { it.startsWith("logo_allgames") })
+        // The All Games tile is the real MC360 gamepad bitmap (nodpi), not a
+        // text-in-icon wordmark — and every genre tile has its own glyph.
+        val nodpi = File("src/main/res/drawable-nodpi").takeIf { it.isDirectory }
+            ?: File("app/src/main/res/drawable-nodpi")
+        val nodpiNames = nodpi.listFiles()?.map { it.name } ?: emptyList()
+        assertTrue("nxe_allgames gamepad missing", nodpiNames.contains("nxe_allgames.webp"))
+        val genreIcons = present.filter { it.startsWith("logo_genre_") }
+        assertTrue("expected14 distinct genre icons, found ${genreIcons.size}",
+            genreIcons.size >= 14)
     }
 }

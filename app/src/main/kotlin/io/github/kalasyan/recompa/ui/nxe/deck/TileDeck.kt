@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -108,6 +109,22 @@ val DeckItem.progress: Float?
 
 enum class DeckControl { PAUSE, RESUME, CANCEL }
 
+/**
+ * Stable composition key for one deck tile: port/id/label identity, never the slot
+ * index. `TileDeck` wraps every composed tile in `key(deckKey(item))` so sliding the
+ * window moves remembered state (notably the cover's load state) WITH its item —
+ * every cover restarting to the green fallback on each swipe is structurally
+ * impossible.
+ */
+internal fun deckKey(item: DeckItem): String = when (item) {
+    is DeckItem.Game -> "game:${item.entry.port.id}"
+    is DeckItem.Folder -> "folder:${item.id}"
+    is DeckItem.Update -> "update:${item.update.entry.port.id}"
+    is DeckItem.Download -> "download:${item.portId}"
+    is DeckItem.Setting -> "setting:${item.id}"
+    is DeckItem.Empty -> "empty:${item.label}"
+}
+
 /** Restores a persisted focus for the current deck: clamped, never stale, never negative. */
 internal fun clampDeckFocus(saved: Int, count: Int): Int =
     if (count <= 0) 0 else saved.coerceIn(0, count - 1)
@@ -147,6 +164,15 @@ fun TileDeck(
     var widthPx by remember { mutableFloatStateOf(0f) }
 
     val lastIndex = items.lastIndex
+    // Face width the deck steps by: portrait cover cards run at their own card
+    // width (235.7) so tile1→tile2 has no giant gap; decks containing a
+    // folder/system face keep the wide NXE slot (464.3).
+    val stepW = remember(items) {
+        val hasWideFace = items.any {
+            it is DeckItem.Folder || it is DeckItem.Setting || it is DeckItem.Empty
+        }
+        if (hasWideFace) NxeLayout.TILE_W else NxeLayout.TILE_H * (2f / 3f)
+    }
     val focusIndex = remember {
         derivedStateOf { focus.value.roundToInt().coerceIn(0, items.lastIndex.coerceAtLeast(0)) }
     }
@@ -196,7 +222,7 @@ fun TileDeck(
             .fillMaxSize()
             .onSizeChanged { widthPx = it.width.toFloat() }
             .let { base ->
-                if (gesturesEnabled) base.pointerInput(items.size, deckId, k) {
+                if (gesturesEnabled) base.pointerInput(items.size, deckId, k, stepW) {
                     // Single gesture arbiter: children (controls/orb/channels are
                     // composed above this Box) dispatch first, so anything they
                     // consume is skipped here. A tap dispatches only when it lands
@@ -320,6 +346,7 @@ fun TileDeck(
                                         val hit = hitTest(
                                             list, focus.value, kPx,
                                             change.position.x, change.position.y, widthPx,
+                                            stepW,
                                         )
                                         if (hit != null) {
                                             change.consume()
@@ -350,33 +377,37 @@ fun TileDeck(
             val alpha = NxeLayout.tileAlpha(offset)
             if (alpha <= 0.01f) return@forEach
             val scale = NxeLayout.tileScaleAt(offset)
-            val xRef = NxeLayout.tileLeft(offset)
+            val xRef = NxeLayout.tileLeft(offset, stepW)
             val yRef = NxeLayout.tileTop(offset)
             // Cull tiles whose real bounds start past the right edge.
             if ((NxeLayout.DECK_LEFT + xRef) * kPx > widthPx) return@forEach
             val z = NxeLayout.tileZ(offset)
             val isFront = abs(offset) < 0.5f
-            TileFace(
-                item = items[index],
-                k = k,
-                scale = scale,
-                x = NxeLayout.DECK_LEFT + xRef,
-                y = yRef,
-                zIndexValue = z,
-                focused = isFront,
-                alphaValue = alpha,
-            )
             val item = items[index]
-            if (item is DeckItem.Download && currentOnControl != null) {
-                DownloadControls(
+            // Identity key: the tile's remembered state (cover load chain) travels
+            // with the ITEM when the window slides, never restarts per slot index.
+            key(deckKey(item)) {
+                TileFace(
                     item = item,
                     k = k,
+                    scale = scale,
                     x = NxeLayout.DECK_LEFT + xRef,
                     y = yRef,
-                    scale = scale,
-                    zIndexValue = z + 0.5f,
-                    onControl = { c -> currentOnControl?.invoke(item, c) },
+                    zIndexValue = z,
+                    focused = isFront,
+                    alphaValue = alpha,
                 )
+                if (item is DeckItem.Download && currentOnControl != null) {
+                    DownloadControls(
+                        item = item,
+                        k = k,
+                        x = NxeLayout.DECK_LEFT + xRef,
+                        y = yRef,
+                        scale = scale,
+                        zIndexValue = z + 0.5f,
+                        onControl = { c -> currentOnControl?.invoke(item, c) },
+                    )
+                }
             }
         }
     }
@@ -449,10 +480,11 @@ private fun hitTest(
     px: Float,
     py: Float,
     widthPx: Float,
+    stepW: Float = NxeLayout.TILE_W,
 ): Int? {
     if (kPx <= 0f || items.isEmpty()) return null
     val widthRef = widthPx / kPx
-    val maxStep = NxeLayout.visibleSteps(widthRef).coerceAtMost(16)
+    val maxStep = NxeLayout.visibleSteps(widthRef, stepW).coerceAtMost(16)
     val center = floor(focusPos).toInt()
     // Nearest the focus first: wherever tiles overlap (hero vs the next step), the
     // nearest tile is the visually frontmost one and must win the hit.
@@ -472,7 +504,7 @@ private fun hitTest(
         }
         val w = faceRefW * scale * kPx
         val h = NxeLayout.TILE_H * scale * kPx
-        val left = (NxeLayout.DECK_LEFT + NxeLayout.tileLeft(offset) +
+        val left = (NxeLayout.DECK_LEFT + NxeLayout.tileLeft(offset, stepW) +
             (NxeLayout.TILE_W - faceRefW) / 2f * scale) * kPx
         val top = NxeLayout.tileTop(offset) * kPx
         if (px in left..(left + w) && py in top..(top + h)) return index

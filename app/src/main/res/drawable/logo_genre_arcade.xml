@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (arcade) -->
+    <path android:pathData="M15.80,12.50 a8.20,8.20 0 1,0 16.40,0 a8.20,8.20 0 1,0 -16.40,0 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M22.30,18.00 L25.70,18.00 L25.70,30.00 L22.30,30.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M12.50,43.00 L35.50,43.00 L30.50,30.00 L17.50,30.00 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

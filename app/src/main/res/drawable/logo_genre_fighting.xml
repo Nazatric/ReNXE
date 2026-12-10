@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (fighting) -->
+    <path android:pathData="M35.67,7.38 L38.50,10.21 L15.87,32.84 L13.04,30.01 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M7.38,12.33 L10.21,9.50 L32.84,32.13 L30.01,34.96 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M11.27,21.17 L18.34,28.24 L15.80,30.79 L8.73,23.72 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M29.66,28.24 L36.73,21.17 L39.27,23.72 L32.20,30.79 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

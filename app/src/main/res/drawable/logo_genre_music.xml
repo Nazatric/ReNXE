@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (music) -->
+    <path android:pathData="M7.50,12.00 L10.90,12.00 L10.90,38.00 L7.50,38.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M27.50,8.00 L30.90,8.00 L30.90,34.00 L27.50,34.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M10.90,12.00 L30.90,8.00 L30.90,14.60 L10.90,18.60 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M8.20,39.00 a6.30,6.30 0 1,0 12.60,0 a6.30,6.30 0 1,0 -12.60,0 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M28.20,35.00 a6.30,6.30 0 1,0 12.60,0 a6.30,6.30 0 1,0 -12.60,0 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

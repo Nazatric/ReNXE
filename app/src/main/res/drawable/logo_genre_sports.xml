@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (sports) -->
+    <path android:pathData="M5.00,24.00 a19.00,19.00 0 1,0 38.00,0 a19.00,19.00 0 1,0 -38.00,0 Z M22.70,5.00 L25.30,5.00 L25.30,43.00 L22.70,43.00 Z M5.00,22.70 L43.00,22.70 L43.00,25.30 L5.00,25.30 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+</vector>

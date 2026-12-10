@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (shooter) -->
+    <path android:pathData="M9.00,24.00 a15.00,15.00 0 1,0 30.00,0 a15.00,15.00 0 1,0 -30.00,0 Z M12.50,24.00 a11.50,11.50 0 1,0 23.00,0 a11.50,11.50 0 1,0 -23.00,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+    <path android:pathData="M22.50,2.00 L25.50,2.00 L25.50,9.00 L22.50,9.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M22.50,39.00 L25.50,39.00 L25.50,46.00 L22.50,46.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M2.00,22.50 L9.00,22.50 L9.00,25.50 L2.00,25.50 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M39.00,22.50 L46.00,22.50 L46.00,25.50 L39.00,25.50 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M26.55,21.45 L25.50,24.00 L26.55,26.55 L24.00,25.50 L21.45,26.55 L22.50,24.00 L21.45,21.45 L24.00,22.50 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

@@ -139,7 +139,7 @@ private fun SystemDialogFrame(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(progress.value * 0.72f)
+                .alpha(progress.value * 0.82f)
                 .background(Color.Black)
                 .pointerInput(Unit) { detectTapGestures(onTap = { currentClose() }) },
         )
@@ -165,10 +165,9 @@ private fun SystemDialogFrame(
                 Modifier
                     .fillMaxWidth(0.62f)
                     .clip(RoundedCornerShape((8f * k).dp))
-                    // Solid frosted panel — background tiles can never bleed through.
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFF161E26), Color(0xFF0F151B))),
-                    )
+                    // Solid frosted panel `#1C242C` — background tiles can never
+                    // bleed through.
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1C242C), Color(0xFF1C242C))))
                     .border(
                         (1.2f * k).dp,
                         Color.White.copy(alpha = 0.22f),

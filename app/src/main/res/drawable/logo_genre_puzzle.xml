@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (puzzle) -->
+    <path android:pathData="M15,6 h18 a4,4 0 0 1 4,4 v7 a5.5,5.5 0 0 1 0,11 v7 a4,4 0 0 1 -4,4 h-18 a4,4 0 0 1 -4,-4 v-7 a5.5,5.5 0 0 1 0,-11 v-7 a4,4 0 0 1 4,-4 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (rpg) -->
+    <path android:pathData="M24.00,5.00 L41.00,11.50 L41.00,25.00 L41.00,33.50 L33.00,40.50 L24.00,44.00 L15.00,40.50 L7.00,33.50 L7.00,25.00 L7.00,11.50 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

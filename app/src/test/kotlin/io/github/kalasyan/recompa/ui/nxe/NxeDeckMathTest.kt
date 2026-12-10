@@ -209,4 +209,25 @@ class NxeDeckMathTest {
             assertEquals(NxeLayout.tileTop(0f), top, 1e-3f)
         }
     }
+
+    @Test
+    fun portraitDecksStepByCardWidthSoNoGiantGapOpens() {
+        // The on-device defect: portrait covers stepped by the464-wide slot left
+        // a ~200-unit hole between tile1 and tile2. Portrait decks step by the
+        // card width itself (235.7).
+        val card = NxeLayout.TILE_H * (2f / 3f)
+        assertEquals(235.7f, card, 1e-3f)
+        val step1 = NxeLayout.tileLeft(1f, card)
+        assertTrue("portrait step must advance", step1 > card * 0.9f)
+        assertTrue(
+            "portrait neighbour must start within one card width (was a giant gap)",
+            step1 < card,
+        )
+        // The outgoing portrait tile clears the hero by exactly one face width.
+        assertEquals(0f, NxeLayout.tileLeft(-1f, card) + card, 1e-4f)
+        // Wide (folder/system) decks keep the classic slot step — default param
+        // is unchanged, so the original invariant still holds.
+        assertEquals(NxeLayout.tileLeft(1f), NxeLayout.tileLeft(1f, NxeLayout.TILE_W), 1e-4f)
+        assertEquals(0f, NxeLayout.tileLeft(-1f) + NxeLayout.TILE_W, 1e-4f)
+    }
 }

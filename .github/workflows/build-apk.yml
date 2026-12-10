@@ -45,6 +45,12 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the release APK will be unsigned."
           fi
 
+      - name: Verify shipped assets
+        shell: bash
+        run: |
+          python3 -m pip install --break-system-packages --quiet pillow || true
+          python3 tools/verify_assets.py
+
       - name: Core tests
         shell: bash
         run: |

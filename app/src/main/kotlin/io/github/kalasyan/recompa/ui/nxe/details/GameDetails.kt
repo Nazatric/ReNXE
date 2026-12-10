@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,6 +177,19 @@ private fun Modifier.graphicsLayerUnfold(progress: Float): Modifier = this.then(
 )
 
 /**
+ * The action-bar palette, unit-tested for contrast: the primary Install/Play
+ * gradient carries `#FFFFFF` bold text with a black drop shadow (Play-store
+ * green, never pale yellow-green), and the open-section ("release history")
+ * row is solid `#263038` under white text.
+ */
+internal object DetailsColors {
+    val primaryTop = Color(0xFF4F8A08)
+    val primaryBottom = Color(0xFF6FA815)
+    val primaryLabel = Color.White
+    val historyRow = Color(0xFF263038)
+}
+
+/**
  * The full-bleed backdrop: the game's own artwork cropped to the screen, darkened and
  * blurred (real gaussian on API 31+, tinted fill below), then a radial vignette plus a
  * vertical scrim so white NXE type stays readable over any cover.
@@ -200,12 +214,12 @@ private fun DetailsBackdrop(entry: GameEntry, k: Float) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // The spec scrim: dark-emerald/charcoal at 55-68% — never solid black,
-        // never light-on-light. Stronger on the right where the copy sits.
+        // The spec scrim: dark-emerald/charcoal — light enough that the real
+        // artwork stays richly visible, stronger on the right where the copy sits.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0E1512).copy(alpha = 0.55f)),
+                .background(Color(0xFF0E1512).copy(alpha = 0.40f)),
         )
         Box(
             Modifier
@@ -225,8 +239,8 @@ private fun DetailsBackdrop(entry: GameEntry, k: Float) {
                     drawRect(
                         brush = Brush.radialGradient(
                             0f to Color.Transparent,
-                            0.55f to Color.Black.copy(alpha = 0.28f),
-                            1f to Color.Black.copy(alpha = 0.86f),
+                            0.55f to Color.Black.copy(alpha = 0.24f),
+                            1f to Color.Black.copy(alpha = 0.80f),
                             center = center,
                             radius = size.maxDimension * 0.75f,
                         ),
@@ -402,7 +416,8 @@ private fun DetailsBody(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy((10f * k).dp),
+        // Balanced rhythm between Overview / Port Info / Releases sections.
+        verticalArrangement = Arrangement.spacedBy((14f * k).dp),
     ) {
         // Back affordance + gamepad legend (hardware/gesture Back is wired too).
         Row(
@@ -486,7 +501,7 @@ private fun DetailsBody(
         Text(
             text = forkLabel(selectedFork),
             fontFamily = FontFamily.SansSerif,
-            fontSize = (17f * k).sp,
+            fontSize = (15f * k).sp,
             color = palette.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -756,14 +771,15 @@ private fun DetailsBar(
             .clip(shape)
             .background(
                 when {
+                    // Play-matching install green: white bold text + a black drop
+                    // shadow rides this gradient (never pale yellow-green on green).
                     primary -> Brush.verticalGradient(
-                        listOf(Color(0xFFBDD3A1), Color(0xFF5D9809), Color(0xFF6D9A17)),
+                        listOf(DetailsColors.primaryTop, DetailsColors.primaryBottom),
                     )
+                    // Open-section row ("Versions & Rollback" history): solid dark
+                    // slate under white text — never pale-on-pale.
                     active -> Brush.verticalGradient(
-                        listOf(
-                            palette.selectGreen.copy(alpha = 0.55f),
-                            palette.selectGreenDeep.copy(alpha = 0.55f),
-                        ),
+                        listOf(DetailsColors.historyRow, DetailsColors.historyRow),
                     )
                     else -> Brush.verticalGradient(
                         listOf(Color(0xFF2C343C), Color(0xFF171C21)),
@@ -812,14 +828,15 @@ private fun DetailsBar(
         ) {
             Text(
                 text = label,
-                color = Color.White,
+                color = if (primary) DetailsColors.primaryLabel else Color.White,
                 fontFamily = NxeFont,
+                fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
                 fontSize = (23f * k).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = androidx.compose.ui.text.TextStyle(
                     shadow = androidx.compose.ui.graphics.Shadow(
-                        color = Color.Black.copy(alpha = if (primary) 0.35f else 0.7f),
+                        color = Color.Black.copy(alpha = if (primary) 0.6f else 0.7f),
                         offset = androidx.compose.ui.geometry.Offset(0.8f * k, 1.4f * k),
                         blurRadius = 3f * k,
                     ),
@@ -967,7 +984,7 @@ private fun DetailsReleases(
     Text(
         text = stringResource(R.string.versions_help),
         fontFamily = FontFamily.SansSerif,
-        fontSize = (17f * k).sp,
+        fontSize = (15f * k).sp,
         color = NxeColors.muted,
     )
     if (phase is InstallPhase.Failed && phase.error == InstallError.Downgrade) {

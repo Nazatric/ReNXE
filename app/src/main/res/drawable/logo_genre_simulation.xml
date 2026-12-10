@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (simulation) -->
+    <path android:pathData="M7.50,24.00 a16.50,16.50 0 1,0 33.00,0 a16.50,16.50 0 1,0 -33.00,0 Z M16.50,24.00 a7.50,7.50 0 1,0 15.00,0 a7.50,7.50 0 1,0 -15.00,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+    <path android:pathData="M22.20,1.50 L25.80,1.50 L25.80,9.00 L22.20,9.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M38.64,6.82 L41.18,9.36 L35.88,14.67 L33.33,12.12 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M46.50,22.20 L46.50,25.80 L39.00,25.80 L39.00,22.20 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M41.18,38.64 L38.64,41.18 L33.33,35.88 L35.88,33.33 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M25.80,46.50 L22.20,46.50 L22.20,39.00 L25.80,39.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M9.36,41.18 L6.82,38.64 L12.12,33.33 L14.67,35.88 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M1.50,25.80 L1.50,22.20 L9.00,22.20 L9.00,25.80 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M6.82,9.36 L9.36,6.82 L14.67,12.12 L12.12,14.67 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

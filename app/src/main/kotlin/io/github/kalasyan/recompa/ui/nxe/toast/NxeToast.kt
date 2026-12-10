@@ -63,6 +63,11 @@ class NxeToastState {
         stamp++
         NxeSound.play("select")
     }
+
+    /** Hide immediately (refresh finished): the host fades it out at once. */
+    fun dismiss() {
+        visible = false
+    }
 }
 
 @Composable
@@ -78,7 +83,13 @@ fun NxeToastHost(state: NxeToastState, scale: Float, modifier: Modifier = Modifi
         pop.snapTo(0.6f)
         alpha.animateTo(1f, tween(180, easing = EaseOutQuad))
         pop.animateTo(1f, tween(320, easing = EaseOutBack))
-        delay(3200)
+        // Auto-dismiss at2.5s, polling so an external dismiss() (refresh
+        // finished) fades it out immediately instead of waiting the full beat.
+        var waited = 0
+        while (waited < 2500 && state.visible) {
+            delay(50)
+            waited += 50
+        }
         state.visible = false
         alpha.animateTo(0f, tween(220))
     }

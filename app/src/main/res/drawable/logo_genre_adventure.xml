@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (adventure) -->
+    <path android:pathData="M5.00,24.00 a19.00,19.00 0 1,0 38.00,0 a19.00,19.00 0 1,0 -38.00,0 Z M8.50,24.00 a15.50,15.50 0 1,0 31.00,0 a15.50,15.50 0 1,0 -31.00,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+    <path android:pathData="M24.00,9.50 L28.40,24.00 L24.00,38.50 L19.60,24.00 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

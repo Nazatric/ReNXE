@@ -20,8 +20,11 @@ import io.github.kalasyan.recompa.install.PendingUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +91,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow<DashboardState>(DashboardState.Loading)
     val state: StateFlow<DashboardState> = _state.asStateFlow()
 
+    /** Fires once per finished manual refresh (any outcome) so the UI can drop
+     *  its "Refreshing catalog" toast the moment the check settles. */
+    private val _refreshFinished = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val refreshFinished: SharedFlow<Unit> = _refreshFinished.asSharedFlow()
+
     private val _data = MutableStateFlow(DashboardData())
     val data: StateFlow<DashboardData> = _data
 
@@ -128,14 +136,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 observeChanges()
                 recalc()
                 _state.value = DashboardState.Ready(fromCache = catalog.source == CatalogSource.CACHE)
+                _refreshFinished.tryEmit(Unit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnsupportedCatalogException) {
                 _state.value = DashboardState.Failed(newerCatalog = true)
+                _refreshFinished.tryEmit(Unit)
             } catch (e: Exception) {
                 if (_state.value !is DashboardState.Ready) {
                     _state.value = DashboardState.Failed(newerCatalog = false)
                 }
+                _refreshFinished.tryEmit(Unit)
             }
         }
     }

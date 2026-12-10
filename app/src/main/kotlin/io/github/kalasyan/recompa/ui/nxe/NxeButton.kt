@@ -115,7 +115,8 @@ fun NxeChip(label: String, modifier: Modifier = Modifier, k: Float = 1f) {
     ) {
         Text(
             text = label,
-            color = palette.textDim,
+            // High-contrast tag: near-white on the glass chip, never dim-on-dim.
+            color = Color(0xFFF0F4F8),
             fontFamily = FontFamily.SansSerif,
             fontSize = (16f * k).sp,
             maxLines = 1,

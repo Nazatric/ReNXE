@@ -136,6 +136,18 @@ fun NxeDashboardScreen() {
     val toast = rememberToastState()
     val deckController = remember { TileDeckController() }
 
+    // The "Refreshing catalog" toast dies the moment the refresh settles
+    // (refreshFinished fires on every outcome) instead of lingering.
+    var refreshToastPending by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        vm.refreshFinished.collect {
+            if (refreshToastPending) {
+                refreshToastPending = false
+                toast.dismiss()
+            }
+        }
+    }
+
     fun goBack() {
         when {
             selectedGame != null -> selectedGame = null
@@ -207,8 +219,9 @@ fun NxeDashboardScreen() {
                         }
                         SystemAction.Refresh -> {
                             NxeSound.play("select")
-                            vm.refresh()
                             toast.show("Refreshing catalog", "Checking Recompa for updates")
+                            refreshToastPending = true
+                            vm.refresh()
                         }
                         // Only the two actions that need input open a focused dialog.
                         SystemAction.Storage -> systemDialog = "storage"
@@ -230,13 +243,32 @@ fun NxeDashboardScreen() {
     }
 
     val deckItems = remember(
-        data, channel, storeFilter, phases, soundOn, oled, downloadStorage,
+        data, channel, storeFilter, phases, soundOn, oled, downloadStorage, wallpaper,
     ) {
         deckItemsFor(
             channel, data, storeFilter, phases,
             soundOn = soundOn, oled = oled, downloadStorage = downloadStorage,
             wallpaper = wallpaper,
         )
+    }
+
+    // Warm the four covers ahead of the focus and the two behind into Coil's
+    // memory cache, so swiping never shows the green fallback mid-slide.
+    val prefetchContext = LocalContext.current
+    LaunchedEffect(deckItems, deckFocus) {
+        if (deckItems.isEmpty()) return@LaunchedEffect
+        val at = deckFocus.coerceIn(0, deckItems.lastIndex)
+        val upcoming = ((at + 1)..(at + 4)) + (maxOf(0, at - 2) until at)
+        upcoming.forEach { i ->
+            val item = deckItems.getOrNull(i) ?: return@forEach
+            val chain = when (item) {
+                is DeckItem.Game -> item.entry.coverUrls
+                is DeckItem.Update -> item.update.entry.coverUrls
+                is DeckItem.Download -> item.entry.coverUrls
+                else -> return@forEach
+            }
+            if (chain.isNotEmpty()) prefetchCovers(prefetchContext, chain)
+        }
     }
     val deckId = "ch$channel:${storeFilter?.id}"
 
@@ -367,9 +399,12 @@ fun NxeDashboardScreen() {
                 }
                 Box(
                     Modifier
-                        .align(Alignment.TopStart)
+                        // Top-RIGHT: the channel stack owns the top-left, the orb
+                        // owns the bottom-right — the pill never collides with the
+                        // faded channel titles again.
+                        .align(Alignment.TopEnd)
                         .nxeCutoutPadding()
-                        .offset(x = (NxeLayout.CH_LEFT * k).dp, y = (18f * k).dp)
+                        .offset(x = (-NxeLayout.CH_LEFT * k).dp, y = (18f * k).dp)
                         .zIndex(65f)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.55f))
@@ -632,7 +667,9 @@ internal fun deckItemsFor(
                 id = "store:all",
                 label = "All Games",
                 sub = "${data.all.size} games",
-                iconRes = R.drawable.logo_allgames,
+                // The real MC360 gamepad glyph (benderthemes icon-games) — never
+                // a wordmark spelled out inside the icon.
+                iconRes = R.drawable.nxe_allgames,
                 accent = true,
             )
             data.all.groupingBy { it.port.originalPlatform }.eachCount()
@@ -650,17 +687,27 @@ internal fun deckItemsFor(
                     id = "genre:$genre",
                     label = genre.replaceFirstChar { it.uppercase() },
                     sub = "$count games",
-                    iconRes = R.drawable.logo_genre,
+                    // Distinct glyph per genre — never one price tag repeated.
+                    iconRes = genreIconFor(genre),
                 )
             }
             folders
         } else {
             // No synthetic "back" tile: index 0 is the first real game of the group.
             // (The `← All Platforms · Group` breadcrumb pill above the channels exits.)
-            data.all.filter { entry ->
-                (storeFilter.platform == null || entry.port.originalPlatform == storeFilter.platform) &&
-                    (storeFilter.genre == null || entry.port.genres.contains(storeFilter.genre))
-            }.map { DeckItem.Game(it) }
+            // "All Games" maps the FULL catalog directly — no filter, no cap of any
+            // kind; the deck itself is windowed by TileDeck, so 894 games stay894.
+            val group = if (storeFilter.id == "store:all") {
+                data.all
+            } else {
+                data.all.filter { entry ->
+                    (storeFilter.platform == null ||
+                        entry.port.originalPlatform == storeFilter.platform) &&
+                        (storeFilter.genre == null ||
+                            entry.port.genres.contains(storeFilter.genre))
+                }
+            }
+            group.map { DeckItem.Game(it) }
         }
     }
     2 -> data.favorites.map { DeckItem.Game(it) }
@@ -726,6 +773,28 @@ internal fun platformIconFor(platformId: String): Int {
     }
 }
 
+/** Distinct white glyph per genre id; the price-tag `logo_genre` is only the
+ *  fallback for ids the catalog invents later. */
+internal fun genreIconFor(genre: String): Int =
+    GENRE_ICONS[genre] ?: R.drawable.logo_genre
+
+private val GENRE_ICONS: Map<String, Int> = mapOf(
+    "action" to R.drawable.logo_genre_action,
+    "adventure" to R.drawable.logo_genre_adventure,
+    "platform" to R.drawable.logo_genre_platform,
+    "shooter" to R.drawable.logo_genre_shooter,
+    "rpg" to R.drawable.logo_genre_rpg,
+    "fighting" to R.drawable.logo_genre_fighting,
+    "racing" to R.drawable.logo_genre_racing,
+    "sports" to R.drawable.logo_genre_sports,
+    "strategy" to R.drawable.logo_genre_strategy,
+    "simulation" to R.drawable.logo_genre_simulation,
+    "puzzle" to R.drawable.logo_genre_puzzle,
+    "horror" to R.drawable.logo_genre_horror,
+    "arcade" to R.drawable.logo_genre_arcade,
+    "music" to R.drawable.logo_genre_music,
+)
+
 /** Exact platform id -> art-book logo drawable. */
 private val EXACT_LOGOS: Map<String, Int> = mapOf(
     "nes" to R.drawable.logo_nes, "snes" to R.drawable.logo_snes,
@@ -764,6 +833,10 @@ private val EXACT_LOGOS: Map<String, Int> = mapOf(
     "amiga" to R.drawable.logo_amiga, "tg16" to R.drawable.logo_tg16,
     "pcengine" to R.drawable.logo_pcengine, "wonderswan" to R.drawable.logo_wonderswan,
     "ngpc" to R.drawable.logo_ngpc, "pico8" to R.drawable.logo_pico8,
+    // Neo Geo Pocket Color under every id the live catalog has ever used —
+    // never the generic `logo_ports` fallback.
+    "ngp" to R.drawable.logo_ngpc, "neogeopocket" to R.drawable.logo_ngpc,
+    "neogeopocketcolor" to R.drawable.logo_ngpc, "neo_geo_pocket" to R.drawable.logo_ngpc,
     "zxspectrum" to R.drawable.logo_zxspectrum, "msx" to R.drawable.logo_msx,
     "c64" to R.drawable.logo_c64, "apple2" to R.drawable.logo_apple2,
     "scummvm" to R.drawable.logo_scummvm,

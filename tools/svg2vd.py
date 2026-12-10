@@ -354,35 +354,82 @@ def fmt(v):
     return "0" if s in ("-0", "") else s
 
 
-def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None):
+def _parse_css_rules(root):
+    """.cls { fill: #fff; ... } rules from every <style> element (class-based CSS)."""
+    rules = {}
+    for style_el in root.iter():
+        if style_el.tag.split("}")[-1] != "style":
+            continue
+        text = "".join(style_el.itertext())
+        for sel, body in re.findall(r"\.([A-Za-z0-9_-]+)\s*\{([^}]*)\}", text):
+            props = {}
+            for part in body.split(";"):
+                if ":" in part:
+                    k, v = part.split(":", 1)
+                    props[k.strip()] = v.strip()
+            if props:
+                rules.setdefault(sel, {}).update(props)
+    return rules
+
+
+def _find_by_id(root, wanted):
+    for el in root.iter():
+        if el.get("id") == wanted:
+            return el
+    return None
+
+
+def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None,
+            warnings=None):
+    """Convert one SVG to an Android VectorDrawable.
+
+    Beyond the basic shape/transform pipeline this handles the real-world features
+    the console-logo set actually uses:
+
+      * CSS class fills from <style> blocks (`.st0 { fill: #FFFFFF }`), merged
+        under the element's own attributes;
+      * inline ``style="fill: …"`` attributes;
+      * <use href="#id"> references (including x/y offsets);
+      * <text> nodes are skipped and reported through [warnings] (glyph outlines
+        need a font, so a text-only logo must fail loudly, not ship empty);
+      * the viewport is normalised to the CONTENT bounding box (after all
+        transforms), so logos authored with an offset viewBox (pc), a transform
+        that lands outside the box (xbox360) or stray clipped geometry can never
+        render blank or clipped again.
+    """
     tree = ET.parse(svg_path)
     root = tree.getroot()
-    ns = {"s": "http://www.w3.org/2000/svg"}
-    if root.tag.startswith("{"):
-        ns_uri = root.tag[1:].split("}")[0]
-        ns = {"s": ns_uri}
 
     vb = (root.get("viewBox") or "").split()
     if len(vb) == 4:
         vbx, vby, vbw, vbh = (float(v) for v in vb)
     else:
         vbx = vby = 0.0
-        vbw = float(re.sub(r"[a-z%]", "", root.get("width", "24")))
-        vbh = float(re.sub(r"[a-z%]", "", root.get("height", "24")))
+        vbw = float(re.sub(r"[a-z%]", "", root.get("width", "24") or "24"))
+        vbh = float(re.sub(r"[a-z%]", "", root.get("height", "24") or "24"))
     if vbw <= 0 or vbh <= 0:
         raise ValueError("bad viewBox")
 
-    paths = []  # (d, fill, fill_alpha, fill_type, stroke, stroke_w, stroke_alpha, cap, join)
+    css = _parse_css_rules(root)
+    paths = []  # {"segs": [...], "pts": [...], fill/stroke metadata}
+    stats = {"text": 0, "use": 0}
 
-    def color_of(styles, key, inherited, force_white):
+    def color_of(styles, key, inherited, force_white_flag):
         raw = styles.get(key, inherited)
-        return parse_color(raw, force_white)
+        return parse_color(raw, force_white_flag)
 
-    def walk(el, m, inherited_fill, inherited_stroke, inherited_w, alpha):
+    def walk(el, m, inherited_fill, inherited_stroke, inherited_w, alpha, depth=0):
         tag = el.tag.split("}")[-1]
         if tag in ("defs", "clipPath", "mask", "symbol", "title", "desc", "style"):
             return
         sm = style_map(el)
+        classes = (el.get("class") or "").split()
+        if classes:
+            merged = {}
+            for cls in classes:
+                merged.update(css.get(cls, {}))
+            merged.update(sm)  # element attributes beat class CSS
+            sm = merged
         m = mul(m, parse_transform(el.get("transform")))
         op = float(sm.get("opacity", 1) or 1)
         alpha *= op
@@ -391,12 +438,27 @@ def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None):
         sw = float(sm.get("stroke-width", inherited_w) or inherited_w)
         if tag == "g" or tag == "svg":
             for child in el:
-                walk(child, m, fill, stroke, sw, alpha)
+                walk(child, m, fill, stroke, sw, alpha, depth)
+            return
+        if tag == "use" and depth < 8:
+            href = (el.get("href") or
+                    el.get("{http://www.w3.org/1999/xlink}href") or "")
+            if href.startswith("#"):
+                target = _find_by_id(root, href[1:])
+                if target is not None:
+                    stats["use"] += 1
+                    dx = float(el.get("x", 0) or 0)
+                    dy = float(el.get("y", 0) or 0)
+                    um = mul(m, (1, 0, 0, 1, dx, dy))
+                    walk(target, um, fill, stroke, sw, alpha, depth + 1)
+            return
+        if tag == "text":
+            stats["text"] += 1
             return
         d = shape_to_d(tag, el)
         if not d:
             for child in el:
-                walk(child, m, fill, stroke, sw, alpha)
+                walk(child, m, fill, stroke, sw, alpha, depth)
             return
         fill_alpha = alpha * float(sm.get("fill-opacity", 1) or 1)
         stroke_alpha = alpha * float(sm.get("stroke-opacity", 1) or 1)
@@ -404,23 +466,28 @@ def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None):
         cap = sm.get("stroke-linecap", "butt")
         join = sm.get("stroke-linejoin", "miter")
         subs = flatten_path(d)
-        parts = []
+        segs, pts = [], []
         for sub in subs:
-            seg_txt = []
             for seg in sub:
                 if seg[0] == "M":
                     x, y = apply(m, seg[1], seg[2])
-                    seg_txt.append("M%s %s" % (fmt(x), fmt(y)))
+                    segs.append(["M", x, y])
+                    pts.append((x, y))
                 elif seg[0] == "L":
                     x, y = apply(m, seg[1], seg[2])
-                    seg_txt.append("L%s %s" % (fmt(x), fmt(y)))
+                    segs.append(["L", x, y])
+                    pts.append((x, y))
                 else:
-                    pts = [apply(m, seg[i], seg[i + 1]) for i in (1, 3, 5)]
-                    seg_txt.append(
-                        "C%s %s %s %s %s %s" % tuple(fmt(v) for p in pts for v in p))
-            parts.append("".join(seg_txt))
+                    p1 = apply(m, seg[1], seg[2])
+                    p2 = apply(m, seg[3], seg[4])
+                    p3 = apply(m, seg[5], seg[6])
+                    segs.append(["C", p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]])
+                    pts.extend((p1, p2, p3))
+        if not segs:
+            return
         paths.append({
-            "d": "".join(parts),
+            "segs": segs,
+            "pts": pts,
             "fill": fill if fill is not None and fill_alpha > 0 else None,
             "fill_alpha": fill_alpha,
             "rule": rule,
@@ -434,22 +501,49 @@ def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None):
     walk(root, IDENT, None, None, 1.0, 1.0)
     if not paths:
         raise ValueError("no drawable paths")
+    if warnings is not None and stats["text"]:
+        warnings.append("%s: %d <text> node(s) skipped (no font outlines)"
+                        % (svg_path, stats["text"]))
 
-    longest = max(vbw, vbh)
-    w_dp = dp if vbw >= vbh else round(dp * vbw / vbh, 1)
-    h_dp = dp if vbh > vbw else round(dp * vbh / vbw, 1)
+    # ---- normalise the viewport to the content bbox (post-transform) ---------
+    xs = [p[0] for path in paths for p in path["pts"]]
+    ys = [p[1] for path in paths for p in path["pts"]]
+    minx, maxx = min(xs), max(xs)
+    miny, maxy = min(ys), max(ys)
+    bw = max(maxx - minx, 1e-3)
+    bh = max(maxy - miny, 1e-3)
+    max_stroke = max([p["stroke_w"] for p in paths if p["stroke"]] or [0.0])
+    pad = max(bw, bh) * 0.03 + max_stroke
+    out_w = bw + 2 * pad
+    out_h = bh + 2 * pad
+    off_x = -minx + pad
+    off_y = -miny + pad
+
+    w_dp = dp if out_w >= out_h else round(dp * out_w / out_h, 1)
+    h_dp = dp if out_h >= out_w else round(dp * out_h / out_w, 1)
     w_dp = max(w_dp, 4.0)
     h_dp = max(h_dp, 4.0)
+
+    def fmt_seg(seg):
+        if seg[0] == "M":
+            return "M%s %s" % (fmt(seg[1] + off_x), fmt(seg[2] + off_y))
+        if seg[0] == "L":
+            return "L%s %s" % (fmt(seg[1] + off_x), fmt(seg[2] + off_y))
+        vals = (seg[1] + off_x, seg[2] + off_y, seg[3] + off_x, seg[4] + off_y,
+                seg[5] + off_x, seg[6] + off_y)
+        return "C%s %s %s %s %s %s" % tuple(fmt(v) for v in vals)
 
     lines = ['<vector xmlns:android="http://schemas.android.com/apk/res/android"']
     if source_comment:
         lines.insert(0, "<!-- %s -->" % source_comment)
-    lines.append('    android:width="%sdp" android:height="%sdp"' % (fmt(w_dp), fmt(h_dp)))
+    lines.append('    android:width="%sdp" android:height="%sdp"'
+                 % (fmt(w_dp), fmt(h_dp)))
     lines.append('    android:viewportWidth="%s" android:viewportHeight="%s"'
-                 % (fmt(vbw), fmt(vbh)))
+                 % (fmt(out_w), fmt(out_h)))
     lines.append('    android:autoMirrored="false">')
     for p in paths:
-        lines.append('    <path android:pathData="%s"' % p["d"].replace('"', "'"))
+        d_text = "".join(fmt_seg(seg) for seg in p["segs"])
+        lines.append('    <path android:pathData="%s"' % d_text.replace('"', "'"))
         if p["fill"]:
             lines.append('        android:fillColor="%s"' % p["fill"])
             if p["fill_alpha"] < 0.999:
@@ -476,5 +570,8 @@ def convert(svg_path, out_path, force_white=True, dp=48.0, source_comment=None):
 if __name__ == "__main__":
     src, dst = sys.argv[1], sys.argv[2]
     white = "--white" in sys.argv
-    convert(src, dst, force_white=white)
+    warns = []
+    convert(src, dst, force_white=white, warnings=warns)
+    for w in warns:
+        print("warn:", w, file=sys.stderr)
     print("ok", dst)

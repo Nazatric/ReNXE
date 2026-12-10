@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48"
+    android:autoMirrored="false">
+    <!-- authored: distinct genre glyph (strategy) -->
+    <path android:pathData="M17.50,11.50 a6.50,6.50 0 1,0 13.00,0 a6.50,6.50 0 1,0 -13.00,0 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M16.50,19.00 L31.50,19.00 L31.50,23.00 L16.50,23.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M19.50,23.00 L28.50,23.00 L33.00,37.00 L15.00,37.00 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M12.50,38.00 L35.50,38.00 L35.50,43.50 L12.50,43.50 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

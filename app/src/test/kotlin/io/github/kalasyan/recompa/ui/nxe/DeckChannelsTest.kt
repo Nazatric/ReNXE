@@ -6,6 +6,7 @@ import io.github.kalasyan.recompa.core.catalog.Requirements
 import io.github.kalasyan.recompa.core.install.PortStatus
 import io.github.kalasyan.recompa.ui.nxe.deck.DeckItem
 import io.github.kalasyan.recompa.ui.nxe.deck.clampDeckFocus
+import io.github.kalasyan.recompa.ui.nxe.deck.deckKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -178,5 +179,72 @@ class DeckChannelsTest {
         val items = deckItemsFor(4, data, null, emptyMap())
         assertTrue(settings(items).none { it.id == "launcher" })
         assertTrue(items.none { it is DeckItem.Folder && it.id == "launcher" })
+    }
+
+    // ------------------------------------------------------- no-cap contract
+
+    @Test
+    fun allGamesGroupContainsEveryGameWithNoCap() {
+        // The on-device "1 of 100" defect: opening All Games must yield the
+        // WHOLE catalog (894 in production) — never a take(100)-style cap.
+        val big = DashboardData(all = (1..250).map { game("g$it") })
+        val items = deckItemsFor(
+            1, big, StoreFilter("store:all", platform = null, genre = null), emptyMap(),
+        )
+        assertEquals(250, items.size)
+        assertTrue(items.all { it is DeckItem.Game })
+        assertEquals("g1", ids(items).first())
+        assertEquals("g250", ids(items).last())
+
+        // …and the store-root folder advertises the same full count.
+        val root = deckItemsFor(1, big, null, emptyMap())
+        val allFolder = root.filterIsInstance<DeckItem.Folder>()
+            .first { it.id == "store:all" }
+        assertEquals("250 games", allFolder.sub)
+    }
+
+    @Test
+    fun platformAndGenreGroupsStayFiltered() {
+        val mixed = DashboardData(
+            all = listOf(
+                game("a", "nes", "action"),
+                game("b", "nes", "rpg"),
+                game("c", "snes", "action"),
+            ),
+        )
+        val nes = deckItemsFor(
+            1, mixed, StoreFilter("platform:nes", platform = "nes", genre = null),
+            emptyMap(),
+        )
+        assertEquals(listOf("a", "b"), ids(nes))
+        val action = deckItemsFor(
+            1, mixed, StoreFilter("genre:action", platform = null, genre = "action"),
+            emptyMap(),
+        )
+        assertEquals(listOf("a", "c"), ids(action))
+    }
+
+    // ------------------------------------------------- composition key contract
+
+    @Test
+    fun deckKeysAreStableIdentitiesNeverSlotIndexes() {
+        val a = game("a")
+        val b = game("b")
+        assertEquals(
+            "same game, same key (covers never restart on a window slide)",
+            deckKey(DeckItem.Game(a)),
+            deckKey(DeckItem.Game(a.copy(platformName = "renamed"))),
+        )
+        assertTrue(deckKey(DeckItem.Game(a)) != deckKey(DeckItem.Game(b)))
+        assertEquals("folder:store:all", deckKey(DeckItem.Folder("store:all", "All", null, null)))
+        assertEquals("setting:wallpaper", deckKey(DeckItem.Setting("wallpaper", "Wallpaper", null, 0)))
+        // No cross-kind collision on equal ids.
+        assertTrue(
+            deckKey(DeckItem.Folder("x", "X", null, null)) !=
+                deckKey(DeckItem.Setting("x", "X", null, 0)),
+        )
+        // Unique across a whole deck of games.
+        val keys = (1..50).map { deckKey(DeckItem.Game(game("g$it"))) }
+        assertEquals(50, keys.toSet().size)
     }
 }

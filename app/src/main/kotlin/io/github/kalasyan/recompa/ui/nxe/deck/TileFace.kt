@@ -25,7 +25,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -37,11 +36,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.ui.nxe.GameEntry
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.NxeFont
+import io.github.kalasyan.recompa.ui.nxe.NxeCoverImage
+import io.github.kalasyan.recompa.ui.nxe.NxeFallbackCover
 import io.github.kalasyan.recompa.ui.nxe.NxeLayout
 
 /**
@@ -270,26 +270,34 @@ fun TileFace(
 @Composable
 private fun CoverFace(entry: GameEntry, k: Float) {
     val palette = NxeColors.palette
-    Box(Modifier.fillMaxSize().background(palette.black)) {
-        AsyncImage(
-            model = entry.coverUrl,
+    Box(Modifier.fillMaxSize().background(Color(0xFF12160F))) {
+        // Blurred, darkened fill of the same art chain behind a strictly uncropped
+        // copy: letterbox zones read as a tinted extension of the art, never black bars.
+        NxeCoverImage(
+            urls = entry.coverUrls,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.55f), BlendMode.Modulate),
-            placeholder = painterResource(R.drawable.ic_tile_placeholder),
-            error = painterResource(R.drawable.ic_tile_placeholder),
             modifier = Modifier
                 .fillMaxSize()
                 .blur((26f * k).dp),
         )
-        AsyncImage(
-            model = entry.coverUrl,
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f)),
+        )
+        NxeCoverImage(
+            urls = entry.coverUrls,
             contentDescription = entry.port.game,
             contentScale = ContentScale.Fit,
-            placeholder = painterResource(R.drawable.ic_tile_placeholder),
-            error = painterResource(R.drawable.ic_tile_placeholder),
             modifier = Modifier.fillMaxSize(),
-        )
+        ) {
+            NxeFallbackCover(
+                title = entry.port.game,
+                platform = entry.platformName,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

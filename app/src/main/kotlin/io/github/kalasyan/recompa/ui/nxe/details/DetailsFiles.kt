@@ -3,6 +3,7 @@ package io.github.kalasyan.recompa.ui.nxe.details
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +21,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.RecompaApplication
@@ -76,9 +79,9 @@ internal fun DetailsFilesSection(port: Port, fork: Fork, k: Float) {
         assets.forEach { asset -> AssetCard(port, asset, files, manager, k) }
         Text(
             text = stringResource(R.string.files_disclaimer),
-            fontFamily = NxeFont,
+            fontFamily = FontFamily.SansSerif,
             fontSize = (16f * k).sp,
-            color = NxeColors.muted,
+            color = Color(0xFFB8C7D4),
         )
     }
 }
@@ -127,14 +130,15 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape((8f * k).dp))
-            .background(palette.glass.copy(alpha = 0.85f))
+            .background(Color(0xF0161E26))
+            .border((1f * k).dp, Color(0x33FFFFFF), RoundedCornerShape((8f * k).dp))
             .padding((12f * k).dp),
         verticalArrangement = Arrangement.spacedBy((7f * k).dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy((8f * k).dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = asset.label,
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (19f * k).sp,
                 color = NxeColors.palette.text,
                 modifier = Modifier.weight(1f, fill = false),
@@ -149,9 +153,9 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
             asset.instructionsMd?.let {
                 Text(
                     it.trim(),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
-                    color = NxeColors.muted,
+                    color = Color(0xFFB8C7D4),
                 )
             }
             return@Column
@@ -161,16 +165,16 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
             AssetStep.Idle -> {
                 Text(
                     text = stringResource(R.string.asset_pick_help),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
-                    color = NxeColors.muted,
+                    color = Color(0xFFB8C7D4),
                 )
                 asset.instructionsMd?.let {
                     Text(
                         it.trim(),
-                        fontFamily = NxeFont,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = (16f * k).sp,
-                        color = NxeColors.muted,
+                        color = Color(0xFFB8C7D4),
                     )
                 }
             }
@@ -178,7 +182,7 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
             AssetStep.Working -> {
                 Text(
                     text = stringResource(R.string.asset_working),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
                     color = NxeColors.emerald,
                 )
@@ -193,56 +197,56 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
                 if (current.verified) {
                     Text(
                         text = stringResource(R.string.asset_verified, current.fileName),
-                        fontFamily = NxeFont,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = (16f * k).sp,
-                        color = NxeColors.positive,
+                        color = Color(0xFF8CE000),
                     )
                 } else {
                     Text(
                         text = stringResource(R.string.asset_unverifiable, current.fileName),
-                        fontFamily = NxeFont,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = (16f * k).sp,
-                        color = NxeColors.muted,
+                        color = Color(0xFFB8C7D4),
                     )
                     current.sha1?.let { sha1 ->
                         Text(
                             text = stringResource(R.string.asset_sha1, sha1),
-                            fontFamily = NxeFont,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = (14f * k).sp,
-                            color = NxeColors.muted,
+                            color = Color(0xFFB8C7D4),
                         )
                     }
                 }
                 deliveryHint(asset, k)?.let {
-                    Text(it, fontFamily = NxeFont, fontSize = (16f * k).sp, color = NxeColors.muted)
+                    Text(it, fontFamily = FontFamily.SansSerif, fontSize = (16f * k).sp, color = Color(0xFFB8C7D4))
                 }
             }
 
             is AssetStep.WrongVersion -> {
                 Text(
                     text = stringResource(R.string.asset_wrong_version),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
                     color = NxeColors.warning,
                 )
                 Text(
                     text = stringResource(R.string.asset_sha1, current.sha1),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (14f * k).sp,
-                    color = NxeColors.muted,
+                    color = Color(0xFFB8C7D4),
                 )
             }
 
             AssetStep.BadArchive -> Text(
                 text = stringResource(if (asset.zipOk) R.string.asset_empty_zip else R.string.asset_no_zip),
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (16f * k).sp,
                 color = NxeColors.warning,
             )
 
             AssetStep.Failed -> Text(
                 text = stringResource(R.string.asset_failed),
-                fontFamily = NxeFont,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = (16f * k).sp,
                 color = NxeColors.warning,
             )
@@ -250,16 +254,16 @@ private fun AssetCard(port: Port, asset: Asset, files: AssetFiles, manager: Inst
             is AssetStep.Delivered -> {
                 Text(
                     text = stringResource(R.string.asset_delivered, current.ready.fileName),
-                    fontFamily = NxeFont,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = (16f * k).sp,
-                    color = NxeColors.positive,
+                    color = Color(0xFF8CE000),
                 )
                 asset.instructionsMd?.let {
                     Text(
                         it.trim(),
-                        fontFamily = NxeFont,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = (16f * k).sp,
-                        color = NxeColors.muted,
+                        color = Color(0xFFB8C7D4),
                     )
                 }
             }

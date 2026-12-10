@@ -35,6 +35,8 @@ data class GameEntry(
     val platformName: String,
     val typeName: String,
     val coverUrl: String?,
+    /** Every art URL to try for this game, best first (SteamGridDB → IGDB → icon → hero → shot). */
+    val coverUrls: List<String> = listOfNotNull(coverUrl),
     /** Install state of the best build on this device, recomputed whenever installs change. */
     val status: PortStatus,
 )
@@ -204,6 +206,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 platformName = platformNames[port.originalPlatform] ?: port.originalPlatform,
                 typeName = typeNameOf(port.type),
                 coverUrl = port.art?.covers?.firstOrNull() ?: port.media?.icon,
+                coverUrls = CoverArt.urls(port),
                 status = manager.status(port),
             )
         }

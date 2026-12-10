@@ -8,7 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -53,6 +55,7 @@ import io.github.kalasyan.recompa.RecompaApplication
 import io.github.kalasyan.recompa.data.StorageChoice
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
+import kotlin.math.abs
 import io.github.kalasyan.recompa.ui.nxe.channels.ChannelStack
 import io.github.kalasyan.recompa.ui.nxe.channels.channelSwipe
 import io.github.kalasyan.recompa.ui.nxe.deck.DeckControl
@@ -124,6 +127,8 @@ fun NxeDashboardScreen() {
     var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
     var systemDialog by remember { mutableStateOf<String?>(null) }
     var guideOpen by remember { mutableStateOf(false) }
+    //0 = the NPE green stage, 1-9 = OrthoDad38/NXE's nine wallpapers.
+    var wallpaper by rememberSaveable { mutableIntStateOf(0) }
     var deckFocus by remember { mutableIntStateOf(0) }
     // Each channel keeps its own last-focused tile; restored clamped on entry.
     var channelFocus by remember { mutableStateOf(mapOf<String, Int>()) }
@@ -306,7 +311,7 @@ fun NxeDashboardScreen() {
             Box(Modifier.fillMaxSize().background(Color.Black))
         } else {
             Image(
-                painter = painterResource(R.drawable.nxe_bg),
+                painter = painterResource(wallpaperRes(wallpaper)),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -400,16 +405,28 @@ fun NxeDashboardScreen() {
                 initialFocus = channelFocus[channelKey] ?: 0,
             )
 
-            // Empty-channel hint.
+            // Empty-channel hint — while the first scan runs, an NXE spinner instead
+            // of a premature "No installed games yet" flash.
             if (deckItems.isEmpty()) {
-                Text(
-                    text = emptyHint(channel, storeFilter),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontFamily = NxeFont,
-                    fontSize = (26f * k).sp,
-                    modifier = Modifier
-                        .offset(x = (NxeLayout.DECK_LEFT * k).dp, y = ((NxeLayout.TILE_CENTER - 20f) * k).dp),
-                )
+                if (state is DashboardState.Loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .offset(x = (NxeLayout.DECK_LEFT * k).dp, y = ((NxeLayout.TILE_CENTER - 30f) * k).dp)
+                            .size((52f * k).dp),
+                        color = Color(0xFF7FBA00),
+                        strokeWidth = (4f * k).dp,
+                        trackColor = Color.White.copy(alpha = 0.18f),
+                    )
+                } else {
+                    Text(
+                        text = emptyHint(channel, storeFilter),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontFamily = NxeFont,
+                        fontSize = (26f * k).sp,
+                        modifier = Modifier
+                            .offset(x = (NxeLayout.DECK_LEFT * k).dp, y = ((NxeLayout.TILE_CENTER - 20f) * k).dp),
+                    )
+                }
             }
 
             // ---------------------------------------------------------- pager
@@ -459,17 +476,37 @@ fun NxeDashboardScreen() {
                     .fillMaxHeight()
                     .pointerInput(selectedGame, systemDialog, guideOpen) {
                         if (selectedGame != null || systemDialog != null || guideOpen) return@pointerInput
+                        // Only a deliberate leftward sweep that STARTS on the far edge
+                        // opens the Guide; every other horizontal drag stays with the deck
+                        // (never consumed here), so tiles never jump or die mid-swipe.
+                        val edgePx = 48f * density.density
                         var startX = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { startX = it.x },
-                            onHorizontalDrag = { change, dragAmount ->
-                                val edge = 40f * with(density) { density.density }
-                                if (startX >= size.width - edge && dragAmount < -10f) {
-                                    guideOpen = true
-                                    change.consume()
+                        var startY = 0f
+                        var claimed = false
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: continue
+                                when {
+                                    change.changedToDown() && !change.isConsumed -> {
+                                        startX = change.position.x
+                                        startY = change.position.y
+                                        claimed = startX >= size.width - edgePx
+                                    }
+                                    claimed && change.pressed -> {
+                                        val dx = change.position.x - startX
+                                        val dy = change.position.y - startY
+                                        if (dx < -48f * density.density && abs(dy) < abs(dx)) {
+                                            guideOpen = true
+                                            change.consume()
+                                            claimed = false
+                                        } else if (dx > 8f * density.density || abs(dy) > 1.6f * abs(dx)) {
+                                            claimed = false // not an edge sweep; hand it back
+                                        }
+                                    }
                                 }
-                            },
-                        )
+                            }
+                        }
                     },
             )
         }
@@ -511,6 +548,24 @@ fun NxeDashboardScreen() {
             portLabel = { id -> manager.label(id) },
             soundOn = soundOn,
             oled = oled,
+            wallpaper = wallpaper,
+            onWallpaper = {
+                guardSystemAction("Wallpaper", { name ->
+                    toast.show("$name failed", "Nothing was changed")
+                }) { wallpaper = (wallpaper + 1) % 10 }
+            },
+            onSystem = { which ->
+                // The Guide's scrim would sit over the dialog — close it first.
+                guideOpen = false
+                systemDialog = which
+            },
+            onDeckControl = { portId, control ->
+                when (control) {
+                    DeckControl.PAUSE -> manager.pause(portId)
+                    DeckControl.RESUME -> manager.resume(portId)
+                    DeckControl.CANCEL -> manager.cancelDownload(portId)
+                }
+            },
             onToggleSound = {
                 guardSystemAction("Audio", { name -> toast.show("$name failed", "Nothing was changed") }) {
                     vm.setSoundEnabled(!soundOn)
@@ -627,18 +682,18 @@ internal fun deckItemsFor(
     }
     // Every System tile carries live state (or an action cue) right on the face.
     else -> listOf(
-        DeckItem.Setting("audio", "Audio", if (soundOn) "On" else "Off", R.drawable.ic_system_audio),
+        DeckItem.Setting("audio", "Audio", if (soundOn) "On" else "Off", R.drawable.nxe_sys_audio),
         DeckItem.Setting(
-            "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.ic_system_storage,
+            "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.nxe_sys_storage,
         ),
         DeckItem.Setting(
-            "display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.ic_system_display,
+            "display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.nxe_sys_display,
         ),
         DeckItem.Setting(
-            "refresh", "Refresh Catalog", "Check now", R.drawable.ic_system_refresh,
+            "refresh", "Refresh Catalog", "Check now", R.drawable.nxe_sys_refresh,
         ),
         DeckItem.Setting(
-            "about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.ic_system_about,
+            "about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.nxe_sys_about,
         ),
     )
 }
@@ -653,7 +708,7 @@ internal fun platformIconFor(platformId: String): Int = when {
         "nes", "snes", "n64", "gc", "wii", "switch", "gb", "nds", "3ds", "virtual",
     ).any { platformId.startsWith(it) } -> R.drawable.ic_pf_nintendo
     platformId.startsWith("ps") -> R.drawable.ic_pf_playstation
-    listOf("dc", "saturn", "genesis", "mega", "scd", "sega").any { platformId.startsWith(it) } ->
+    listOf("dc", "saturn", "genesis", "mega", "scd", "sega", "32x").any { platformId.startsWith(it) } ->
         R.drawable.ic_pf_sega
     platformId.startsWith("xbox") -> R.drawable.ic_pf_xbox
     listOf("win", "dos", "linux", "mac", "steam").any { platformId.startsWith(it) } ->
@@ -664,6 +719,20 @@ internal fun platformIconFor(platformId: String): Int = when {
         platformId.startsWith(it)
     } -> R.drawable.ic_pf_handheld
     else -> R.drawable.ic_store_platform
+}
+
+/** The NXE background for a wallpaper slot: 0 is the NPE stage, 1-9 OrthoDad's set. */
+internal fun wallpaperRes(index: Int): Int = when (index) {
+    1 -> R.drawable.nxe_wall_1
+    2 -> R.drawable.nxe_wall_2
+    3 -> R.drawable.nxe_wall_3
+    4 -> R.drawable.nxe_wall_4
+    5 -> R.drawable.nxe_wall_5
+    6 -> R.drawable.nxe_wall_6
+    7 -> R.drawable.nxe_wall_7
+    8 -> R.drawable.nxe_wall_8
+    9 -> R.drawable.nxe_wall_9
+    else -> R.drawable.nxe_bg
 }
 
 /**

@@ -24,6 +24,7 @@ import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.NxeFont
 import io.github.kalasyan.recompa.ui.nxe.NxeLayout
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
+import kotlin.math.abs
 
 /**
  * The channel text stack — pegasus-theme-npe's `platformsList` path, ported exactly:
@@ -82,9 +83,11 @@ fun ChannelStack(
 }
 
 /**
- * Vertical swipe zone: one channel step per deliberate upward/downward swipe.
- * Attached by the dashboard over the whole screen (the deck claims horizontal drags
- * first, so this only ever sees vertical intent).
+ * Vertical swipe zone: one channel step per deliberate upward/downward swipe, under
+ * [GestureArbiter]'s strict rules — vertical must dominate by2.2× horizontal and
+ * travel at least64 dp, so a diagonal drag on a tile can never switch channels.
+ * Attached by the dashboard over the whole screen; the deck claims clearly horizontal
+ * drags first, so this only ever sees vertical intent.
  */
 fun Modifier.channelSwipe(
     enabled: Boolean,
@@ -92,33 +95,36 @@ fun Modifier.channelSwipe(
     onDown: () -> Unit,
 ): Modifier = if (!enabled) this else this.pointerInput(Unit) {
     var consumed = false
-    var total = 0f
+    var totalY = 0f
+    var totalX = 0f
     detectVerticalDragGestures(
         onDragStart = {
             consumed = false
-            total = 0f
+            totalY = 0f
+            totalX = 0f
         },
         onVerticalDrag = { change, dragAmount ->
-            change.consume()
-            if (!consumed) {
-                total += dragAmount
-                val threshold = 48f
-                if (total <= -threshold) {
-                    consumed = true
-                    onUp()
-                } else if (total >= threshold) {
-                    consumed = true
-                    onDown()
-                }
+            if (consumed) return@detectVerticalDragGestures
+            totalY += dragAmount
+            totalX += change.position.x - change.previousPosition.x
+            val minPx = with(this) { GestureArbiter.CHANNEL_MIN_DP.dp.toPx() }
+            if (GestureArbiter.channelSwitches(abs(totalX), abs(totalY), minPx)) {
+                consumed = true
+                change.consume()
+                if (totalY < 0) onUp() else onDown()
             }
+            // Deliberately NOT consumed otherwise: a drift that never reaches vertical
+            // dominance must leave the horizontal deck free to claim the gesture.
         },
         onDragEnd = {
             consumed = false
-            total = 0f
+            totalY = 0f
+            totalX = 0f
         },
         onDragCancel = {
             consumed = false
-            total = 0f
+            totalY = 0f
+            totalX = 0f
         },
     )
 }

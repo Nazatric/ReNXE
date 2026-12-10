@@ -53,12 +53,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.RecompaApplication
 import io.github.kalasyan.recompa.core.catalog.Fork
@@ -73,6 +73,8 @@ import io.github.kalasyan.recompa.ui.nxe.NxeButton
 import io.github.kalasyan.recompa.ui.nxe.NxeChip
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.NxeFont
+import io.github.kalasyan.recompa.ui.nxe.CoverArt
+import io.github.kalasyan.recompa.ui.nxe.NxeCoverImage
 import io.github.kalasyan.recompa.ui.nxe.nxeCutoutPadding
 import io.github.kalasyan.recompa.ui.nxe.SectionTitle
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
@@ -179,20 +181,40 @@ private fun Modifier.graphicsLayerUnfold(progress: Float): Modifier = this.then(
  */
 @Composable
 private fun DetailsBackdrop(entry: GameEntry, k: Float) {
+    val backdropUrls = remember(entry.port) { CoverArt.backdropUrls(entry.port) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AsyncImage(
-            model = entry.coverUrl,
+        NxeCoverImage(
+            urls = backdropUrls,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                Color.Black.copy(alpha = 0.60f),
-                BlendMode.Modulate,
-            ),
-            placeholder = painterResource(R.drawable.ic_tile_placeholder),
-            error = painterResource(R.drawable.ic_tile_placeholder),
             modifier = Modifier
                 .fillMaxSize()
                 .blur((36f * k).dp),
+        ) {
+            // No art at all: the authentic NXE horizon shows through instead of black.
+            Image(
+                painter = painterResource(R.drawable.nxe_bg),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // The spec scrim: dark-emerald/charcoal at 55-68% — never solid black,
+        // never light-on-light. Stronger on the right where the copy sits.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0E1512).copy(alpha = 0.55f)),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        1f to Color(0xFF0A120E).copy(alpha = 0.28f),
+                    ),
+                ),
         )
         // Radial vignette: transparent at the centre, near-black at the corners.
         Box(
@@ -258,27 +280,30 @@ private fun DetailsCoverColumn(entry: GameEntry, k: Float, manager: InstallManag
                 .height(faceH.dp)
                 .clip(shape),
         ) {
-            Box(Modifier.fillMaxSize().background(palette.black)) {
-                AsyncImage(
-                    model = entry.coverUrl,
+            Box(Modifier.fillMaxSize().background(Color(0xFF12160F))) {
+                NxeCoverImage(
+                    urls = entry.coverUrls,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                        Color.Black.copy(alpha = 0.55f),
-                        BlendMode.Modulate,
-                    ),
-                    placeholder = painterResource(R.drawable.ic_tile_placeholder),
-                    error = painterResource(R.drawable.ic_tile_placeholder),
                     modifier = Modifier.fillMaxSize().blur((24f * k).dp),
                 )
-                AsyncImage(
-                    model = entry.coverUrl,
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f)),
+                )
+                NxeCoverImage(
+                    urls = entry.coverUrls,
                     contentDescription = entry.port.game,
                     contentScale = ContentScale.Fit,
-                    placeholder = painterResource(R.drawable.ic_tile_placeholder),
-                    error = painterResource(R.drawable.ic_tile_placeholder),
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) {
+                    io.github.kalasyan.recompa.ui.nxe.NxeFallbackCover(
+                        title = entry.port.game,
+                        platform = entry.platformName,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Box(
                 Modifier
@@ -316,8 +341,8 @@ private fun DetailsCoverColumn(entry: GameEntry, k: Float, manager: InstallManag
                 }
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         ) {
-            AsyncImage(
-                model = entry.coverUrl,
+            NxeCoverImage(
+                urls = entry.coverUrls,
                 contentDescription = null,
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier.fillMaxSize(),
@@ -448,10 +473,10 @@ private fun DetailsBody(
             SectionTitle("Overview", k = k)
             Text(
                 text = description.trim(),
-                fontFamily = NxeFont,
-                fontSize = (18f * k).sp,
-                color = Color.White.copy(alpha = 0.86f),
-                lineHeight = (26f * k).sp,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = (15f * k).sp,
+                color = Color(0xFFE8EEF2),
+                lineHeight = (22f * k).sp,
             )
         }
 

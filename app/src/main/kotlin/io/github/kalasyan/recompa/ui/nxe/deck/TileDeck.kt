@@ -36,6 +36,7 @@ import androidx.compose.ui.zIndex
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.NxeLayout
+import io.github.kalasyan.recompa.ui.nxe.channels.GestureArbiter
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -239,11 +240,11 @@ fun TileDeck(
                                 val dy = change.position.y - down.y
                                 if (!dragging && !abandoned) {
                                     when {
-                                        abs(dx) > slop && abs(dx) > abs(dy) -> {
+                                        GestureArbiter.deckClaims(dx, dy, slop) -> {
                                             dragging = true
                                             lastNanos = 0L
                                         }
-                                        abs(dy) > slop -> abandoned = true
+                                        GestureArbiter.deckAbandons(dx, dy, slop) -> abandoned = true
                                     }
                                 }
                                 if (dragging) {
@@ -263,7 +264,10 @@ fun TileDeck(
                                         lastNanos = now
                                         val target = (focus.value - dragAmount / unit)
                                             .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
-                                        scope.launch { focus.snapTo(target) }
+                                        // Inline (no queued job): Animatable.snapTo cancels other
+                                        // mutations, so a stale launch would kill the release fling
+                                        // and freeze the deck mid-card.
+                                        focus.snapTo(target)
                                     }
                                 }
                                 prev = change.position

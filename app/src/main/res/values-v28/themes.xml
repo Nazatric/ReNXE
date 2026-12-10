@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 28+: the window may lay out into display cutouts (punch-hole cameras),
+         so the NXE backgrounds can bleed edge-to-edge with no black notch bar.
+         The status/nav bars stay hidden by the immersive-sticky controller. -->
+    <style name="Theme.Recompa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

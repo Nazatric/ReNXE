@@ -1,8 +1,6 @@
 package io.github.kalasyan.recompa.data
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import io.github.kalasyan.recompa.core.catalog.PortSort
 import io.github.kalasyan.recompa.core.net.Servers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The user's choices: favourite ports, the library's order, frontend mode, update
- * notifications and where downloads go. This fork has no style switcher, no second screen
+ * The user's choices: favourite ports, the library's order, update notifications
+ * and where downloads go. This fork has no style switcher, no second screen
  * and no telemetry, so those preferences are gone with the features.
  */
 class UserPrefs(private val context: Context) {
@@ -19,9 +17,6 @@ class UserPrefs(private val context: Context) {
 
     private val _favorites = MutableStateFlow(prefs.getStringSet(FAVORITES, emptySet()).orEmpty().toSet())
     val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
-
-    private val _frontendMode = MutableStateFlow(prefs.getBoolean(FRONTEND, false))
-    val frontendMode: StateFlow<Boolean> = _frontendMode.asStateFlow()
 
     private val _sort = MutableStateFlow(PortSort.fromId(prefs.getString(SORT, null)))
     val sort: StateFlow<PortSort> = _sort.asStateFlow()
@@ -87,20 +82,6 @@ class UserPrefs(private val context: Context) {
         if (updated == current) return
         prefs.edit().putStringSet(FAVORITES, updated).apply()
         _favorites.value = updated
-    }
-
-    /**
-     * Frontend mode runs ReNXE full screen and lets Android offer it as the home app,
-     * through an activity alias that stays disabled otherwise.
-     */
-    fun setFrontendMode(enabled: Boolean) {
-        prefs.edit().putBoolean(FRONTEND, enabled).apply()
-        _frontendMode.value = enabled
-        context.packageManager.setComponentEnabledSetting(
-            ComponentName(context, "${context.packageName}.HomeActivity"),
-            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP,
-        )
     }
 
     fun setSort(sort: PortSort) {
@@ -181,8 +162,7 @@ class UserPrefs(private val context: Context) {
 
     private companion object {
         const val FAVORITES = "favorites"
-        const val FRONTEND = "frontend_mode"
-        const val NOTIFY = "update_notifications"
+            const val NOTIFY = "update_notifications"
         const val SORT = "library_sort"
         const val STORAGE = "download_storage"
         const val PORT_STORAGE = "port_download_storage"

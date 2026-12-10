@@ -9,23 +9,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,11 +64,13 @@ import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadBus
 import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import io.github.kalasyan.recompa.ui.nxe.guide.GuideOverlay
-import io.github.kalasyan.recompa.ui.nxe.system.SystemSettingsModal
+import io.github.kalasyan.recompa.ui.nxe.system.NxeAboutDialog
+import io.github.kalasyan.recompa.ui.nxe.system.NxeStorageDialog
+import io.github.kalasyan.recompa.ui.nxe.system.SystemAction
+import io.github.kalasyan.recompa.ui.nxe.system.guardSystemAction
 import io.github.kalasyan.recompa.ui.nxe.system.storageLabel
 import io.github.kalasyan.recompa.ui.nxe.toast.NxeToastHost
 import io.github.kalasyan.recompa.ui.nxe.toast.rememberToastState
-import kotlinx.coroutines.delay
 
 private val CHANNEL_TITLES = listOf(
     "My Games",
@@ -90,10 +85,11 @@ internal data class StoreFilter(val id: String, val platform: String?, val genre
 
 /**
  * The NXE dashboard root: the green sky + reflective floor, the pegasus channel stack,
- * joecons97's tile deck, the pager and action legends, the orb button, and the Guide /
- * Game Details / System Settings overlays — all laid out in reference units scaled to
- * the surface, with display-cutout and safe-drawing insets so nothing ever sits under
- * the clock, battery or punch-hole.
+ * the tile deck, the pager and action legends, the orb button, and the Guide /
+ * Game Details / focused System dialogs — all laid out in reference units scaled to
+ * the full surface. Backgrounds bleed edge-to-edge behind the punch-hole camera
+ * (zero insets); only foreground overlays carry [nxeCutoutPadding] so text never
+ * sits under the hole.
  */
 @Composable
 fun NxeDashboardScreen() {
@@ -107,7 +103,6 @@ fun NxeDashboardScreen() {
     val manager = app.installManager
     val prefs = app.prefs
     val phases by manager.phases.collectAsStateWithLifecycle()
-    val launcherOn by prefs.frontendMode.collectAsStateWithLifecycle()
     val downloadStorage by prefs.downloadStorage.collectAsStateWithLifecycle()
 
     // Keep NxeSound's master switch in sync with the preference.
@@ -121,11 +116,13 @@ fun NxeDashboardScreen() {
     }
 
     // ---------------------------------------------------------------- state
-    var splash by remember { mutableStateOf(true) }
+    // Boot: no fake splash screenshot — the live dashboard fades in over it.
+    val bootAlpha = remember { Animatable(0f) }
+    var booted by remember { mutableStateOf(false) }
     var channel by remember { mutableIntStateOf(0) }
     var storeFilter by remember { mutableStateOf<StoreFilter?>(null) }
     var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
-    var systemModal by remember { mutableStateOf<String?>(null) }
+    var systemDialog by remember { mutableStateOf<String?>(null) }
     var guideOpen by remember { mutableStateOf(false) }
     var deckFocus by remember { mutableIntStateOf(0) }
     // Each channel keeps its own last-focused tile; restored clamped on entry.
@@ -136,7 +133,7 @@ fun NxeDashboardScreen() {
     fun goBack() {
         when {
             selectedGame != null -> selectedGame = null
-            systemModal != null -> systemModal = null
+            systemDialog != null -> systemDialog = null
             guideOpen -> guideOpen = false
             storeFilter != null -> {
                 storeFilter = null
@@ -180,28 +177,34 @@ fun NxeDashboardScreen() {
                     NxeSound.play("unfold")
                 }
             }
-            is DeckItem.Setting -> when (item.id) {
-                // Direct toggles: instant tile state (On/Off sub-label) + the NXE cue.
-                "audio" -> {
-                    if (!soundOn) NxeSound.enabled = true
-                    NxeSound.play("select")
-                    vm.setSoundEnabled(!soundOn)
+            is DeckItem.Setting -> {
+                // Every System action runs behind an exception boundary: a failing
+                // prefs write / PackageManager query / toast surfaces as a toast,
+                // never as a process death.
+                guardSystemAction(item.label, { name ->
+                    toast.show("$name failed", "Nothing was changed")
+                }) {
+                    when (SystemAction.resolve(item.id)) {
+                        SystemAction.Audio -> {
+                            if (!soundOn) NxeSound.enabled = true
+                            NxeSound.play("select")
+                            vm.setSoundEnabled(!soundOn)
+                        }
+                        SystemAction.Display -> {
+                            NxeSound.play("select")
+                            vm.setOledHorizon(!oled)
+                        }
+                        SystemAction.Refresh -> {
+                            NxeSound.play("select")
+                            vm.refresh()
+                            toast.show("Refreshing catalog", "Checking Recompa for updates")
+                        }
+                        // Only the two actions that need input open a focused dialog.
+                        SystemAction.Storage -> systemDialog = "storage"
+                        SystemAction.About -> systemDialog = "about"
+                        else -> Unit
+                    }
                 }
-                "launcher" -> {
-                    NxeSound.play("select")
-                    prefs.setFrontendMode(!launcherOn)
-                }
-                "display" -> {
-                    NxeSound.play("select")
-                    vm.setOledHorizon(!oled)
-                }
-                "refresh" -> {
-                    NxeSound.play("select")
-                    vm.refresh()
-                    toast.show("Refreshing catalog", "Checking Recompa for updates")
-                }
-                // Storage + About keep their NXE-styled modal.
-                else -> systemModal = item.id
             }
             is DeckItem.Empty -> Unit
         }
@@ -216,11 +219,11 @@ fun NxeDashboardScreen() {
     }
 
     val deckItems = remember(
-        data, channel, storeFilter, phases, soundOn, oled, launcherOn, downloadStorage,
+        data, channel, storeFilter, phases, soundOn, oled, downloadStorage,
     ) {
         deckItemsFor(
             channel, data, storeFilter, phases,
-            soundOn = soundOn, oled = oled, launcherOn = launcherOn, downloadStorage = downloadStorage,
+            soundOn = soundOn, oled = oled, downloadStorage = downloadStorage,
         )
     }
     val deckId = "ch$channel:${storeFilter?.id}"
@@ -266,11 +269,9 @@ fun NxeDashboardScreen() {
         }
     }
 
-    LaunchedEffect(state) {
-        if (state is DashboardState.Ready || state is DashboardState.Failed) {
-            delay(1500)
-            splash = false
-        }
+    LaunchedEffect(Unit) {
+        bootAlpha.animateTo(1f, tween(450, easing = EaseOutQuad))
+        booted = true
     }
 
     // --------------------------------------------------------------- layout
@@ -286,12 +287,15 @@ fun NxeDashboardScreen() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(
-                WindowInsets.displayCutout.union(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                ),
+            // Live-UI boot fade: no baked screenshot, just the dashboard coming up.
+            .then(
+                if (booted) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer { alpha = bootAlpha.value }
+                },
             )
+            .background(Color.Black)
             .onSizeChanged {
                 surfaceW = it.width
                 surfaceH = it.height
@@ -314,7 +318,7 @@ fun NxeDashboardScreen() {
             Modifier
                 .fillMaxSize()
                 .channelSwipe(
-                    enabled = selectedGame == null && systemModal == null && !guideOpen,
+                    enabled = selectedGame == null && systemDialog == null && !guideOpen,
                     onUp = { switchChannel(1) },
                     onDown = { switchChannel(-1) },
                 ),
@@ -324,6 +328,7 @@ fun NxeDashboardScreen() {
                 titles = CHANNEL_TITLES,
                 active = channel,
                 k = k,
+                modifier = Modifier.nxeCutoutPadding(),
                 onSwitch = { index ->
                     val count = CHANNEL_TITLES.size
                     var delta = (index - channel + count) % count
@@ -351,6 +356,7 @@ fun NxeDashboardScreen() {
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
+                        .nxeCutoutPadding()
                         .offset(x = (NxeLayout.CH_LEFT * k).dp, y = (18f * k).dp)
                         .zIndex(65f)
                         .clip(RoundedCornerShape(50))
@@ -390,7 +396,7 @@ fun NxeDashboardScreen() {
                 },
                 onControl = { item, control -> onDeckControl(item, control) },
                 controller = deckController,
-                gesturesEnabled = selectedGame == null && systemModal == null && !guideOpen,
+                gesturesEnabled = selectedGame == null && systemDialog == null && !guideOpen,
                 initialFocus = channelFocus[channelKey] ?: 0,
             )
 
@@ -421,6 +427,7 @@ fun NxeDashboardScreen() {
                 fontSize = (24f * k).sp,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .nxeCutoutPadding()
                     .offset(x = (NxeLayout.PAGER_LEFT * k).dp, y = (-NxeLayout.PAGER_BOTTOM * k).dp),
             )
 
@@ -429,6 +436,7 @@ fun NxeDashboardScreen() {
                 hints = listOf(PadHint("A", "Select"), PadHint("B", "Back"), PadHint("X", "Pin")),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .nxeCutoutPadding()
                     .offset(x = (NxeLayout.ACTIONS_INSET * k).dp, y = (-34f * k).dp),
             )
 
@@ -436,7 +444,11 @@ fun NxeDashboardScreen() {
             // Composed after the deck/channel stack: for equal z it dispatches taps
             // first, so the orb always opens the Guide (its `select` cue) and the
             // deck's arbiter skips the already-consumed up.
-            OrbButton(modifier = Modifier.align(Alignment.BottomEnd), k = k, onClick = { guideOpen = true })
+            OrbButton(
+                modifier = Modifier.align(Alignment.BottomEnd).nxeCutoutPadding(),
+                k = k,
+                onClick = { guideOpen = true },
+            )
 
             // Right-edge swipe opens the Guide — a thin strip above the deck, so the
             // deck keeps every other touch.
@@ -445,8 +457,8 @@ fun NxeDashboardScreen() {
                     .align(Alignment.CenterEnd)
                     .width((26f * k).dp)
                     .fillMaxHeight()
-                    .pointerInput(selectedGame, systemModal, guideOpen) {
-                        if (selectedGame != null || systemModal != null || guideOpen) return@pointerInput
+                    .pointerInput(selectedGame, systemDialog, guideOpen) {
+                        if (selectedGame != null || systemDialog != null || guideOpen) return@pointerInput
                         var startX = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { startX = it.x },
@@ -474,21 +486,22 @@ fun NxeDashboardScreen() {
                 onClose = { selectedGame = null },
             )
         }
-        systemModal?.let { row ->
-            SystemSettingsModal(
-                initialRow = row,
-                k = k,
-                soundOn = soundOn,
-                oled = oled,
-                launcherOn = launcherOn,
-                downloadStorage = downloadStorage,
-                onToggleSound = { vm.setSoundEnabled(!soundOn) },
-                onToggleOled = { vm.setOledHorizon(!oled) },
-                onToggleLauncher = { prefs.setFrontendMode(!launcherOn) },
-                onSetStorage = { prefs.setDownloadStorage(it) },
-                onRefresh = { vm.refresh() },
-                onClose = { systemModal = null },
-            )
+        // Focused NXE dialogs: only when user input is actually needed.
+        systemDialog?.let { which ->
+            when (which) {
+                "storage" -> NxeStorageDialog(
+                    k = k,
+                    current = downloadStorage,
+                    onSelect = { choice ->
+                        guardSystemAction("Download Storage", { name ->
+                            toast.show("$name failed", "Nothing was changed")
+                        }) { prefs.setDownloadStorage(choice) }
+                        systemDialog = null
+                    },
+                    onClose = { systemDialog = null },
+                )
+                else -> NxeAboutDialog(k = k, onClose = { systemDialog = null })
+            }
         }
         GuideOverlay(
             open = guideOpen,
@@ -498,11 +511,21 @@ fun NxeDashboardScreen() {
             portLabel = { id -> manager.label(id) },
             soundOn = soundOn,
             oled = oled,
-            launcherOn = launcherOn,
-            onToggleSound = { vm.setSoundEnabled(!soundOn) },
-            onToggleOled = { vm.setOledHorizon(!oled) },
-            onToggleLauncher = { prefs.setFrontendMode(!launcherOn) },
-            onRefresh = { vm.refresh() },
+            onToggleSound = {
+                guardSystemAction("Audio", { name -> toast.show("$name failed", "Nothing was changed") }) {
+                    vm.setSoundEnabled(!soundOn)
+                }
+            },
+            onToggleOled = {
+                guardSystemAction("OLED Horizon", { name -> toast.show("$name failed", "Nothing was changed") }) {
+                    vm.setOledHorizon(!oled)
+                }
+            },
+            onRefresh = {
+                guardSystemAction("Refresh Catalog", { name -> toast.show("$name failed", "Nothing was changed") }) {
+                    vm.refresh()
+                }
+            },
             onOpenGame = { entry ->
                 guideOpen = false
                 selectedGame = entry
@@ -513,13 +536,8 @@ fun NxeDashboardScreen() {
         // Toast sits above every overlay.
         NxeToastHost(state = toast, scale = k, modifier = Modifier.zIndex(96f))
 
-        // ------------------------------------------------------ boot splash
-        if (splash) {
-            BootSplash()
-        }
-
         // Catalog failure: a real retry path (no stubs).
-        if (state is DashboardState.Failed && !splash) {
+        if (state is DashboardState.Failed) {
             CatalogFailed(
                 newer = (state as DashboardState.Failed).newerCatalog,
                 k = k,
@@ -530,7 +548,7 @@ fun NxeDashboardScreen() {
 
     // System back closes the topmost layer.
     BackHandler(
-        enabled = selectedGame != null || systemModal != null || guideOpen || storeFilter != null,
+        enabled = selectedGame != null || systemDialog != null || guideOpen || storeFilter != null,
     ) { goBack() }
 }
 
@@ -541,7 +559,6 @@ internal fun deckItemsFor(
     phases: Map<String, InstallPhase>,
     soundOn: Boolean = true,
     oled: Boolean = false,
-    launcherOn: Boolean = false,
     downloadStorage: StorageChoice = StorageChoice.INTERNAL,
 ): List<DeckItem> = when (channel) {
     0 -> data.myGames.map { DeckItem.Game(it) }
@@ -614,9 +631,6 @@ internal fun deckItemsFor(
         DeckItem.Setting(
             "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.nxe_ico_hd,
         ),
-        DeckItem.Setting(
-            "launcher", "Home Launcher", if (launcherOn) "On" else "Off", R.drawable.nxe_ico_pc,
-        ),
         DeckItem.Setting("display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.nxe_stage),
         DeckItem.Setting("refresh", "Refresh Catalog", "Check now", R.drawable.nxe_shuffle),
         DeckItem.Setting("about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.nxe_logo),
@@ -661,32 +675,6 @@ private fun OrbButton(modifier: Modifier, k: Float, onClick: () -> Unit) {
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.size((44f * k).dp),
-        )
-    }
-}
-
-/** Boot screen: the authentic NXE dashboard photo, fading into the live one. */
-@Composable
-private fun BootSplash() {
-    val alpha = remember { Animatable(1f) }
-    LaunchedEffect(Unit) {
-        alpha.snapTo(1f)
-        delay(500)
-        alpha.animateTo(0f, tween(1000, easing = EaseOutQuad))
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .zIndex(99f)
-            .background(Color.Black.copy(alpha = alpha.value))
-            // Absorb touches while the dashboard fades in.
-            .pointerInput(Unit) { detectTapGestures { } },
-    ) {
-        Image(
-            painter = painterResource(R.drawable.nxe_boot),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(alpha.value),
         )
     }
 }

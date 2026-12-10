@@ -1,6 +1,7 @@
 package io.github.kalasyan.recompa.ui.nxe
 
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -144,16 +145,23 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (!CatalogRefresh.isDue(prefs.lastCatalogCheck(), now, Random.nextDouble())) return
         prefs.recordCatalogCheck(now)
         loadJob = viewModelScope.launch {
-            when (val result = repository.refresh(prefs.catalogEtag)) {
-                CatalogRefreshResult.NotModified, CatalogRefreshResult.Failed -> Unit
-                is CatalogRefreshResult.Updated -> {
-                    val catalog = result.catalog
-                    prefs.catalogEtag = catalog.etag
-                    prefs.saveServers(catalog.index.servers, catalog.index.feedbackUrl)
-                    index = catalog.index
-                    recalc()
-                    _state.value = DashboardState.Ready(fromCache = false)
+            try {
+                when (val result = repository.refresh(prefs.catalogEtag)) {
+                    CatalogRefreshResult.NotModified, CatalogRefreshResult.Failed -> Unit
+                    is CatalogRefreshResult.Updated -> {
+                        val catalog = result.catalog
+                        prefs.catalogEtag = catalog.etag
+                        prefs.saveServers(catalog.index.servers, catalog.index.feedbackUrl)
+                        index = catalog.index
+                        recalc()
+                        _state.value = DashboardState.Ready(fromCache = false)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // A stale-check failure is silent: the dashboard keeps what it has.
+                Log.w(TAG, "stale catalog check failed", t)
             }
         }
     }
@@ -171,8 +179,19 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val catalog = index ?: return
         recalcJob?.cancel()
         recalcJob = viewModelScope.launch {
-            val built = withContext(Dispatchers.IO) { buildData(catalog) }
-            _data.value = built
+            // buildData walks every port through PackageManager; one bad package must
+            // never escape viewModelScope's handler (that kills the process — the
+            // Settings -> Refresh Catalog crash). On failure the channels keep the
+            // last good data.
+            val built = try {
+                withContext(Dispatchers.IO) { buildData(catalog) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "channel rebuild failed; keeping previous data", t)
+                null
+            }
+            if (built != null) _data.value = built
         }
     }
 
@@ -219,5 +238,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         "recomp" -> "Recompilation"
         "decomp" -> "Decompilation"
         else -> "Source port"
+    }
+
+    private companion object {
+        const val TAG = "ReNXE"
     }
 }

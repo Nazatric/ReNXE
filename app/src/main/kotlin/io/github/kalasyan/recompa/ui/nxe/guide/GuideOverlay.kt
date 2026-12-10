@@ -92,10 +92,8 @@ fun GuideOverlay(
     portLabel: (String) -> String,
     soundOn: Boolean,
     oled: Boolean,
-    launcherOn: Boolean,
     onToggleSound: () -> Unit,
     onToggleOled: () -> Unit,
-    onToggleLauncher: () -> Unit,
     onRefresh: () -> Unit,
     onOpenGame: (GameEntry) -> Unit,
     onClose: () -> Unit,
@@ -188,10 +186,8 @@ fun GuideOverlay(
                             k = k,
                             soundOn = soundOn,
                             oled = oled,
-                            launcherOn = launcherOn,
                             onToggleSound = onToggleSound,
                             onToggleOled = onToggleOled,
-                            onToggleLauncher = onToggleLauncher,
                             onRefresh = onRefresh,
                         )
                     }
@@ -501,27 +497,18 @@ private fun SettingsPage(
     k: Float,
     soundOn: Boolean,
     oled: Boolean,
-    launcherOn: Boolean,
     onToggleSound: () -> Unit,
     onToggleOled: () -> Unit,
-    onToggleLauncher: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     PageColumn(k) {
         PageRow(k, "Sound", if (soundOn) "On" else "Off", selected = soundOn, onClick = onToggleSound)
         PageRow(
             k,
-            "Display",
-            if (oled) "OLED black" else "NXE green",
+            "OLED Horizon",
+            if (oled) "On" else "Off",
             selected = false,
             onClick = onToggleOled,
-        )
-        PageRow(
-            k,
-            "Home Launcher",
-            if (launcherOn) "On" else "Off",
-            selected = false,
-            onClick = onToggleLauncher,
         )
         PageRow(k, "Refresh catalog", null, selected = false, onClick = onRefresh)
     }

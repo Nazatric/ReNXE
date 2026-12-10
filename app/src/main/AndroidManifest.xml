@@ -46,19 +46,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Frontend mode enables this alias so Android can offer ReNXE as the home app. -->
-        <activity-alias
-            android:name=".HomeActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity-alias>
-
         <receiver
             android:name=".install.InstallResultReceiver"
             android:exported="false" />

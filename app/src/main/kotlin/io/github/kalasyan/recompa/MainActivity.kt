@@ -2,8 +2,10 @@ package io.github.kalasyan.recompa
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -37,6 +39,22 @@ class MainActivity : ComponentActivity() {
         // dashboard. Display cutouts (punch-hole cameras) are reported to the layout.
         val decorView = window.decorView
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Layout into the punch-hole: SHORT_EDGES everywhere the platform knows
+        // cutout layouts (API 28+), ALWAYS on API 30+ so the window extends under
+        // the camera hole on every edge. Without this the window is letterboxed
+        // around the cutout and the "black notch bar" appears over the dashboard;
+        // backgrounds then paint full-bleed and only foreground overlays pad.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         val controller = WindowInsetsControllerCompat(window, decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

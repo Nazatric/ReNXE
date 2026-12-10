@@ -155,21 +155,28 @@ class DeckChannelsTest {
 
         val off = deckItemsFor(
             4, data, null, emptyMap(),
-            soundOn = false, oled = true, launcherOn = false,
+            soundOn = false, oled = true,
         )
         assertEquals("Off", setting(off, "audio").sub)
         assertEquals("On", setting(off, "display").sub)
-        assertEquals("Off", setting(off, "launcher").sub)
         assertTrue(setting(off, "storage").sub != null)
         assertTrue(setting(off, "refresh").sub != null)
         assertTrue(setting(off, "about").sub != null)
 
         val on = deckItemsFor(
             4, data, null, emptyMap(),
-            soundOn = true, oled = false, launcherOn = true,
+            soundOn = true, oled = false,
         )
         assertEquals("On", setting(on, "audio").sub)
         assertEquals("Off", setting(on, "display").sub)
-        assertEquals("On", setting(on, "launcher").sub)
+    }
+
+    @Test
+    fun homeLauncherTileIsGone() {
+        // ReNXE is a standalone game launcher, never a home screen: no launcher
+        // tile, no frontend-mode preference, no manifest activity-alias.
+        val items = deckItemsFor(4, data, null, emptyMap())
+        assertTrue(settings(items).none { it.id == "launcher" })
+        assertTrue(items.none { it is DeckItem.Folder && it.id == "launcher" })
     }
 }

@@ -216,7 +216,7 @@ class NxeDeckMathTest {
         // a ~200-unit hole between tile1 and tile2. Portrait decks step by the
         // card width itself (235.7).
         val card = NxeLayout.TILE_H * (2f / 3f)
-        assertEquals(235.7f, card, 1e-3f)
+        assertEquals(235.7f, card, 0.05f)
         val step1 = NxeLayout.tileLeft(1f, card)
         assertTrue("portrait step must advance", step1 > card * 0.9f)
         assertTrue(

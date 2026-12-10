@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.kalasyan.recompa.BuildConfig
+import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.data.StorageChoice
 import io.github.kalasyan.recompa.ui.nxe.NxeColors
 import io.github.kalasyan.recompa.ui.nxe.NxeFont

@@ -118,6 +118,12 @@ fun TileFace(
             // Bottom footer strip (Title_Bottom of the prefab): a soft0->72% scrim
             // strictly behind ONE title line with the live status right-aligned next
             // to it. Rear stacked tiles show no text at all — never clipped half-words.
+            // Status lives only on variant tiles that carry one (Folder/Setting).
+            val statusSub = when (item) {
+                is DeckItem.Folder -> item.sub
+                is DeckItem.Setting -> item.sub
+                else -> null
+            }
             if (item.title.isNotBlank() && focused) {
                 Box(
                     Modifier
@@ -148,7 +154,7 @@ fun TileFace(
                             ),
                             modifier = Modifier.weight(1f),
                         )
-                        item.sub?.let { sub ->
+                        statusSub?.let { sub ->
                             Text(
                                 text = sub,
                                 color = Color(0xFF8CE000),

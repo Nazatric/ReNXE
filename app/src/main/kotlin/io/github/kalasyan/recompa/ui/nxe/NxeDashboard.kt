@@ -6,6 +6,7 @@ import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,14 +46,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.kalasyan.recompa.BuildConfig
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.RecompaApplication
+import io.github.kalasyan.recompa.data.StorageChoice
 import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import io.github.kalasyan.recompa.ui.nxe.channels.ChannelStack
@@ -67,6 +71,7 @@ import io.github.kalasyan.recompa.ui.nxe.gamepad.GamepadHintRow
 import io.github.kalasyan.recompa.ui.nxe.gamepad.PadHint
 import io.github.kalasyan.recompa.ui.nxe.guide.GuideOverlay
 import io.github.kalasyan.recompa.ui.nxe.system.SystemSettingsModal
+import io.github.kalasyan.recompa.ui.nxe.system.storageLabel
 import io.github.kalasyan.recompa.ui.nxe.toast.NxeToastHost
 import io.github.kalasyan.recompa.ui.nxe.toast.rememberToastState
 import kotlinx.coroutines.delay
@@ -80,7 +85,7 @@ private val CHANNEL_TITLES = listOf(
 )
 
 /** A filter inside the Game Store channel (platform/genre folders, NXE-style). */
-private data class StoreFilter(val id: String, val platform: String?, val genre: String?)
+internal data class StoreFilter(val id: String, val platform: String?, val genre: String?)
 
 /**
  * The NXE dashboard root: the green sky + reflective floor, the pegasus channel stack,
@@ -122,6 +127,8 @@ fun NxeDashboardScreen() {
     var systemModal by remember { mutableStateOf<String?>(null) }
     var guideOpen by remember { mutableStateOf(false) }
     var deckFocus by remember { mutableIntStateOf(0) }
+    // Each channel keeps its own last-focused tile; restored clamped on entry.
+    var channelFocus by remember { mutableStateOf(mapOf<String, Int>()) }
     val toast = rememberToastState()
     val deckController = remember { TileDeckController() }
 
@@ -139,7 +146,11 @@ fun NxeDashboardScreen() {
 
     fun switchChannel(delta: Int) {
         val count = CHANNEL_TITLES.size
-        channel = ((channel + delta) % count + count) % count
+        val next = ((channel + delta) % count + count) % count
+        // Channel state is independent: leaving the Game Store drops its group filter
+        // so nothing (list, empty text, pager count) leaks into other channels.
+        if (next != channel && channel == 1) storeFilter = null
+        channel = next
         NxeSound.play(if (delta > 0) "channel_up" else "channel_down")
     }
 
@@ -151,10 +162,6 @@ fun NxeDashboardScreen() {
             is DeckItem.Folder -> when {
                 item.id == "store:all" -> {
                     storeFilter = StoreFilter("store:all", null, null)
-                    NxeSound.play("unfold")
-                }
-                item.id == "store:clear" -> {
-                    storeFilter = null
                     NxeSound.play("unfold")
                 }
                 item.id == "update_all" -> {
@@ -172,7 +179,29 @@ fun NxeDashboardScreen() {
                     NxeSound.play("unfold")
                 }
             }
-            is DeckItem.Setting -> systemModal = item.id
+            is DeckItem.Setting -> when (item.id) {
+                // Direct toggles: instant tile state (On/Off sub-label) + the NXE cue.
+                "audio" -> {
+                    if (!soundOn) NxeSound.enabled = true
+                    NxeSound.play("select")
+                    vm.setSoundEnabled(!soundOn)
+                }
+                "launcher" -> {
+                    NxeSound.play("select")
+                    prefs.setFrontendMode(!launcherOn)
+                }
+                "display" -> {
+                    NxeSound.play("select")
+                    vm.setOledHorizon(!oled)
+                }
+                "refresh" -> {
+                    NxeSound.play("select")
+                    vm.refresh()
+                    toast.show("Refreshing catalog", "Checking Recompa for updates")
+                }
+                // Storage + About keep their NXE-styled modal.
+                else -> systemModal = item.id
+            }
             is DeckItem.Empty -> Unit
         }
     }
@@ -185,8 +214,13 @@ fun NxeDashboardScreen() {
         }
     }
 
-    val deckItems = remember(data, channel, storeFilter, phases) {
-        deckItemsFor(channel, data, storeFilter, phases)
+    val deckItems = remember(
+        data, channel, storeFilter, phases, soundOn, oled, launcherOn, downloadStorage,
+    ) {
+        deckItemsFor(
+            channel, data, storeFilter, phases,
+            soundOn = soundOn, oled = oled, launcherOn = launcherOn, downloadStorage = downloadStorage,
+        )
     }
     val deckId = "ch$channel:${storeFilter?.id}"
 
@@ -219,7 +253,10 @@ fun NxeDashboardScreen() {
                     currentGoBack(); true
                 }
                 keyCode == GamepadBus.BUTTON_A && !repeat -> {
-                    val item = currentDeckItems.getOrNull(currentDeckFocus)
+                    val list = currentDeckItems
+                    val item = list.getOrNull(
+                        currentDeckFocus.coerceIn(0, list.lastIndex.coerceAtLeast(0)),
+                    )
                     if (item != null) currentOpenDeck(item)
                     true
                 }
@@ -294,16 +331,66 @@ fun NxeDashboardScreen() {
                 },
             )
 
+            // ------------------------------------------- store breadcrumb pill
+            // Exits a group: replaces the old index-0 "All Groups/back" disc tile,
+            // so inside a group index 0 is the first real game.
+            if (channel == 1 && storeFilter != null) {
+                val groupPlatform = storeFilter?.platform
+                val groupGenre = storeFilter?.genre
+                val crumb = when {
+                    groupPlatform != null -> {
+                        val name = data.platformNames[groupPlatform] ?: groupPlatform
+                        "← All Platforms · $name"
+                    }
+                    groupGenre != null -> {
+                        "← All Genres · " + groupGenre.replaceFirstChar { it.uppercase() }
+                    }
+                    else -> "← All Games · All Platforms"
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = (NxeLayout.CH_LEFT * k).dp, y = (18f * k).dp)
+                        .zIndex(65f)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .border(
+                            width = (1.5f * k).dp,
+                            color = Color.White.copy(alpha = 0.4f),
+                            shape = RoundedCornerShape(50),
+                        )
+                        .clickable {
+                            storeFilter = null
+                            NxeSound.play("unfold")
+                        }
+                        .padding(horizontal = (18f * k).dp, vertical = (9f * k).dp),
+                ) {
+                    Text(
+                        text = crumb,
+                        color = Color.White,
+                        fontFamily = NxeFont,
+                        fontSize = (20f * k).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             // ------------------------------------------------------- tile deck
+            val channelKey = "ch$channel"
             TileDeck(
                 items = deckItems,
                 k = k,
                 deckId = deckId,
                 onOpen = { openDeckItem(it) },
-                onFocusChange = { deckFocus = it },
+                onFocusChange = { index ->
+                    deckFocus = index
+                    channelFocus = channelFocus + (channelKey to index)
+                },
                 onControl = { item, control -> onDeckControl(item, control) },
                 controller = deckController,
                 gesturesEnabled = selectedGame == null && systemModal == null && !guideOpen,
+                initialFocus = channelFocus[channelKey] ?: 0,
             )
 
             // Empty-channel hint.
@@ -323,7 +410,10 @@ fun NxeDashboardScreen() {
                 text = if (deckItems.isEmpty()) {
                     "0 of 0"
                 } else {
-                    "${deckFocus + 1} of ${deckItems.size}"
+                    // Clamped: a stale focus from another channel can never show
+                    // "8 of 3" while the new deck settles.
+                    val shown = deckFocus.coerceIn(0, deckItems.lastIndex)
+                    "${shown + 1} of ${deckItems.size}"
                 },
                 color = Color.White,
                 fontFamily = NxeFont,
@@ -342,6 +432,9 @@ fun NxeDashboardScreen() {
             )
 
             // ------------------------------------------------------ orb button
+            // Composed after the deck/channel stack: for equal z it dispatches taps
+            // first, so the orb always opens the Guide (its `select` cue) and the
+            // deck's arbiter skips the already-consumed up.
             OrbButton(modifier = Modifier.align(Alignment.BottomEnd), k = k, onClick = { guideOpen = true })
 
             // Right-edge swipe opens the Guide — a thin strip above the deck, so the
@@ -440,11 +533,15 @@ fun NxeDashboardScreen() {
     ) { goBack() }
 }
 
-private fun deckItemsFor(
+internal fun deckItemsFor(
     channel: Int,
     data: DashboardData,
     storeFilter: StoreFilter?,
     phases: Map<String, InstallPhase>,
+    soundOn: Boolean = true,
+    oled: Boolean = false,
+    launcherOn: Boolean = false,
+    downloadStorage: StorageChoice = StorageChoice.INTERNAL,
 ): List<DeckItem> = when (channel) {
     0 -> data.myGames.map { DeckItem.Game(it) }
     1 -> {
@@ -477,14 +574,9 @@ private fun deckItemsFor(
             }
             folders
         } else {
-            listOf(
-                DeckItem.Folder(
-                    id = "store:clear",
-                    label = "All Groups",
-                    sub = "back",
-                    iconRes = R.drawable.nxe_btn_disc,
-                ),
-            ) + data.all.filter { entry ->
+            // No synthetic "back" tile: index 0 is the first real game of the group.
+            // (The `← All Platforms · Group` breadcrumb pill above the channels exits.)
+            data.all.filter { entry ->
                 (storeFilter.platform == null || entry.port.originalPlatform == storeFilter.platform) &&
                     (storeFilter.genre == null || entry.port.genres.contains(storeFilter.genre))
             }.map { DeckItem.Game(it) }
@@ -515,19 +607,29 @@ private fun deckItemsFor(
             addAll(updates)
         }
     }
+    // Every System tile carries live state (or an action cue) right on the face.
     else -> listOf(
-        DeckItem.Setting("audio", "Audio", null, R.drawable.nxe_ctl_volume),
-        DeckItem.Setting("storage", "Download Storage", null, R.drawable.nxe_ico_hd),
-        DeckItem.Setting("launcher", "Home Launcher", null, R.drawable.nxe_ico_pc),
-        DeckItem.Setting("display", "Display", null, R.drawable.nxe_ico_game),
-        DeckItem.Setting("refresh", "Refresh Catalog", null, R.drawable.nxe_shuffle),
-        DeckItem.Setting("about", "About / Credits", null, R.drawable.nxe_logo),
+        DeckItem.Setting("audio", "Audio", if (soundOn) "On" else "Off", R.drawable.nxe_ctl_volume),
+        DeckItem.Setting(
+            "storage", "Download Storage", storageLabel(downloadStorage), R.drawable.nxe_ico_hd,
+        ),
+        DeckItem.Setting(
+            "launcher", "Home Launcher", if (launcherOn) "On" else "Off", R.drawable.nxe_ico_pc,
+        ),
+        DeckItem.Setting("display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.nxe_stage),
+        DeckItem.Setting("refresh", "Refresh Catalog", "Check now", R.drawable.nxe_shuffle),
+        DeckItem.Setting("about", "About / Credits", BuildConfig.VERSION_NAME, R.drawable.nxe_logo),
     )
 }
 
-private fun emptyHint(channel: Int, filter: StoreFilter?): String = when {
-    filter != null -> "No games in this group."
+/**
+ * Per-channel empty states: a group filter only ever affects the Game Store, so a
+ * stale filter can no longer stamp "No games in this group." onto other channels.
+ */
+internal fun emptyHint(channel: Int, filter: StoreFilter?): String = when {
+    channel == 1 && filter != null -> "No games in this group."
     channel == 0 -> "No installed games yet — grab some from the Game Store."
+    channel == 1 -> "The Game Store is empty."
     channel == 2 -> "Pin games to Favorites from their details page."
     channel == 3 -> "All games are up to date."
     else -> "Nothing here yet."

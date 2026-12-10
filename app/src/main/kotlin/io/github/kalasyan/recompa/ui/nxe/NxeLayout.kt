@@ -78,7 +78,12 @@ object NxeLayout {
     }
 
     // ------------------------------------------------------------------- deck
-    const val DECK_LEFT = 95f
+    /**
+     * Left edge of the hero slot (the focused tile) as a fraction of the surface: the
+     * reference dashboard parks it ~11.5% in — 13.5% of a 16:9 screen, 10.8% of 20:9,
+     * both inside the 10–14% front-left band the hero must always occupy.
+     */
+    const val DECK_LEFT = 173f
     const val TILE_W = 464.3f
     const val TILE_H = 353.6f
     const val TILE_SCALE = 0.79f
@@ -106,6 +111,52 @@ object NxeLayout {
         }
         return x
     }
+
+    /**
+     * Left edge of a tile sitting [offset] reference steps from the hero — the deck's
+     * conveyor: offset 0 anchors the hero, positive offsets step right along the floor
+     * line (interpolated so a fractional focus glides smoothly), negative offsets slide
+     * the outgoing tile off-screen to the LEFT so it can never cover the hero.
+     */
+    fun tileLeft(offset: Float): Float =
+        if (offset >= 0f) {
+            if (offset <= 0f) 0f else {
+                val step = kotlin.math.floor(offset).toInt()
+                val frac = offset - step
+                val a = tileX(step)
+                val b = tileX(step + 1)
+                a + (b - a) * frac
+            }
+        } else {
+            // Full tile width of travel: at offset -1 the right edge sits exactly at the
+            // hero's left edge (fully clear of it), and every point in between is left
+            // of the hero's left edge in z-order terms (see [tileZ]).
+            offset * TILE_W
+        }
+
+    /** Scale of the tile at [offset]: `0.79^offset` ahead, hero size while exiting. */
+    fun tileScaleAt(offset: Float): Float =
+        if (offset >= 0f) TILE_SCALE.pow(offset) else 1f
+
+    /** How far the tile's centre sinks below the hero centre at [offset]. */
+    fun tileDropAt(offset: Float): Float =
+        if (offset >= 0f) TILE_DROP * (1f - tileScaleAt(offset)) else 0f
+
+    /** Top edge of the tile's face at [offset], in reference units. */
+    fun tileTop(offset: Float): Float =
+        TILE_CENTER + tileDropAt(offset) - TILE_H * tileScaleAt(offset) / 2f
+
+    /** Outgoing (offset < 0) tiles fade1 → 0 across their one-step exit. */
+    fun tileAlpha(offset: Float): Float =
+        if (offset >= 0f) 1f else (1f + offset).coerceIn(0f, 1f)
+
+    /**
+     * Draw order: the hero sits on top (0), ahead tiles recede behind it (`-offset`),
+     * and an outgoing tile always draws *below* every tile to its right (`offset - 1`),
+     * so it slides under the active/upcoming tiles and never covers them.
+     */
+    fun tileZ(offset: Float): Float =
+        if (offset >= 0f) -offset else offset - 1f
 
     /** How far tile [step]'s center sinks below the focused tile's center. */
     fun tileDrop(step: Int): Float = TILE_DROP * (1f - tileScale(step))

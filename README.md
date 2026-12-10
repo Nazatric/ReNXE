@@ -76,9 +76,9 @@ Licensed under **GPL-3.0** (see [`LICENSE`](LICENSE)).
   [kalasyan/recompa](https://github.com/kalasyan/recompa) (GPL-3.0).
 - **Textures, font (`NXD.ttf`) and sounds are ported 1:1** from
   [joecons97/Nostalgic-Xenia-Dashboard](https://github.com/joecons97/Nostalgic-Xenia-Dashboard)
-  (converted with `tools/convert_nxe_assets.py`). That repository ships **no license
-  file**; its assets are used here as a non-commercial fan-project reference, and all
-  original Xbox 360 dashboard rights remain with Microsoft.
+  (converted with `tools/convert_nxe_assets.py`), used here with the author's explicit
+  permission as a non-commercial fan project; all original Xbox 360 dashboard rights
+  remain with Microsoft.
 - Channel-stack math, `vpx` scaling rule and NXE composition:
   [riquenunes/pegasus-theme-npe](https://github.com/riquenunes/pegasus-theme-npe).
 - Guide chrome, achievement-style toast pill and audio-timing references:

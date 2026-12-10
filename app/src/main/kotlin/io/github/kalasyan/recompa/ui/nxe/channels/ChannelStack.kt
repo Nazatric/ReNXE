@@ -11,7 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +59,15 @@ fun ChannelStack(
                 fontSize = (NxeLayout.CH_FONT * slot.scale * k).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // Soft dark drop shadow keeps white channel names legible over the
+                // bright sky and any tile that slides near the rail.
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(1f, 2f),
+                        blurRadius = 6f,
+                    ),
+                ),
                 modifier = Modifier
                     .offset(x = (NxeLayout.CH_LEFT * k).dp, y = top.dp)
                     .width((760f * k).dp)

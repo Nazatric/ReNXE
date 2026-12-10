@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +33,7 @@ fun NxeButton(
     modifier: Modifier = Modifier,
     accent: Boolean = true,
     compact: Boolean = false,
+    glow: Boolean = false,
     k: Float = 1f,
 ) {
     val palette = NxeColors.palette
@@ -72,7 +74,20 @@ fun NxeButton(
                 },
             )
             .alpha(if (onClick != null) 1f else 0.55f)
-            .padding(horizontal = if (compact) 12.dp else 18.dp, vertical = if (compact) 6.dp else 10.dp),
+            .padding(horizontal = if (compact) 12.dp else 18.dp, vertical = if (compact) 6.dp else 10.dp)
+            // Glowing green focus halo — outermost so the blur is never clipped away.
+            .then(
+                if (glow && onClick != null) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = shape,
+                        ambientColor = palette.emerald,
+                        spotColor = palette.emerald,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -101,7 +116,7 @@ fun NxeChip(label: String, modifier: Modifier = Modifier, k: Float = 1f) {
             text = label,
             color = palette.textDim,
             fontFamily = NxeFont,
-            fontSize = (14f * k).sp,
+            fontSize = (16f * k).sp,
             maxLines = 1,
         )
     }

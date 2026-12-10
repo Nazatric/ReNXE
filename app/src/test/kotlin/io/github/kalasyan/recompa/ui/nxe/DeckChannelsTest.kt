@@ -1,0 +1,166 @@
+package io.github.kalasyan.recompa.ui.nxe
+
+import io.github.kalasyan.recompa.core.catalog.Fork
+import io.github.kalasyan.recompa.core.catalog.Port
+import io.github.kalasyan.recompa.core.catalog.Requirements
+import io.github.kalasyan.recompa.core.install.PortStatus
+import io.github.kalasyan.recompa.ui.nxe.deck.DeckItem
+import io.github.kalasyan.recompa.ui.nxe.deck.clampDeckFocus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Channel/state isolation — the on-device contract:
+ *
+ *  - every channel builds its own list; a Game Store group filter never leaks into
+ *    My Games / Favorites / Downloads / System (the stale "6 of 6" / group-empty
+ *    text on other channels must be impossible),
+ *  - inside a group, index 0 is the first real game (no synthetic back tile),
+ *  - each channel's persisted focus clamps into the current list (0 when empty),
+ *  - empty states are channel-specific,
+ *  - System tiles carry live On/Off state.
+ */
+class DeckChannelsTest {
+
+    private fun game(id: String, platform: String = "nes", genre: String = "action") = GameEntry(
+        port = Port(
+            id = id,
+            name = id,
+            game = "Game $id",
+            originalPlatform = platform,
+            type = "Decompilation",
+            forks = listOf(Fork(repo = "https://example.com/$id", assetPattern = "*.zip")),
+            requirements = Requirements(listOf("arm64-v8a"), 26),
+            genres = listOf(genre),
+        ),
+        platformName = platform,
+        typeName = "Decompilation",
+        coverUrl = null,
+        status = PortStatus.NotInstalled,
+    )
+
+    private val data = DashboardData(
+        all = listOf(game("a", "nes"), game("b", "nes"), game("c", "snes")),
+        myGames = listOf(game("a")),
+        favorites = listOf(game("c")),
+        platformNames = mapOf("nes" to "Nintendo", "snes" to "Super NES"),
+        genreCounts = listOf("action" to 3),
+    )
+
+    private val nesGroup = StoreFilter("platform:nes", platform = "nes", genre = null)
+
+    private fun ids(items: List<DeckItem>) = items.map { it.id }
+
+    // ---------------------------------------------------------------- store
+
+    @Test
+    fun groupViewStartsAtTheFirstRealGame() {
+        val items = deckItemsFor(1, data, nesGroup, emptyMap())
+        assertTrue("group view must not be empty", items.isNotEmpty())
+        assertTrue("index 0 must be a real game", items.first() is DeckItem.Game)
+        assertFalse(
+            "the synthetic store:clear tile must be gone",
+            items.any { it.id == "store:clear" },
+        )
+        assertEquals(
+            listOf("game-a-nes", "game-b-nes"),
+            ids(items),
+        )
+    }
+
+    @Test
+    fun storeRootListsFoldersFirst() {
+        val items = deckItemsFor(1, data, null, emptyMap())
+        val first = items.first()
+        assertTrue(first is DeckItem.Folder)
+        assertEquals("store:all", first.id)
+        assertTrue(items.any { it.id == "platform:nes" })
+        assertTrue(items.any { it.id == "platform:snes" })
+        assertTrue(items.any { it.id == "genre:action" })
+    }
+
+    // ------------------------------------------------------------ isolation
+
+    @Test
+    fun groupFilterNeverLeaksIntoOtherChannels() {
+        // Downloads & Updates with a group filter active: no group games, no group
+        // text — the filter only ever applies to the Game Store itself.
+        val downloads = deckItemsFor(3, data, nesGroup, emptyMap())
+        assertTrue(downloads.none { it.id.startsWith("game-") })
+        assertEquals("All games are up to date.", emptyHint(3, nesGroup))
+
+        // My Games ignores the filter entirely.
+        val myGames = deckItemsFor(0, data, nesGroup, emptyMap())
+        assertEquals(listOf("game-a-nes"), ids(myGames))
+
+        // Favorites too.
+        val favorites = deckItemsFor(2, data, nesGroup, emptyMap())
+        assertEquals(listOf("game-c-snes"), ids(favorites))
+    }
+
+    @Test
+    fun eachChannelBuildsItsOwnList() {
+        val myGames = ids(deckItemsFor(0, data, null, emptyMap()))
+        val store = ids(deckItemsFor(1, data, null, emptyMap()))
+        val favorites = ids(deckItemsFor(2, data, null, emptyMap()))
+        assertEquals(listOf("game-a-nes"), myGames)
+        assertEquals(listOf("game-c-snes"), favorites)
+        assertTrue(store.containsAll(listOf("store:all", "platform:nes", "genre:action")))
+        assertFalse(store.contains("game-a-nes"))
+    }
+
+    // -------------------------------------------------------- empty states
+
+    @Test
+    fun emptyStatesAreChannelSpecific() {
+        assertEquals("No installed games yet — grab some from the Game Store.", emptyHint(0, null))
+        assertEquals("The Game Store is empty.", emptyHint(1, null))
+        assertEquals("No games in this group.", emptyHint(1, nesGroup))
+        assertEquals("Pin games to Favorites from their details page.", emptyHint(2, null))
+        assertEquals("All games are up to date.", emptyHint(3, null))
+        assertEquals("Nothing here yet.", emptyHint(4, null))
+        // A stale filter on another channel must NOT produce the group text.
+        assertEquals("All games are up to date.", emptyHint(3, nesGroup))
+        assertEquals("Pin games to Favorites from their details page.", emptyHint(2, nesGroup))
+    }
+
+    // ------------------------------------------------------------- focus
+
+    @Test
+    fun persistedFocusClampsIntoTheCurrentList() {
+        assertEquals(0, clampDeckFocus(5, 0))
+        assertEquals(0, clampDeckFocus(0, 3))
+        assertEquals(2, clampDeckFocus(5, 3))
+        assertEquals(0, clampDeckFocus(-4, 3))
+        assertEquals(1, clampDeckFocus(1, 2))
+    }
+
+    // ----------------------------------------------------------- system
+
+    @Test
+    fun systemTilesCarryLiveState() {
+        fun setting(items: List<DeckItem>, id: String) =
+            items.first { it.id == id } as DeckItem.Setting
+
+        val off = deckItemsFor(
+            4, data, null, emptyMap(),
+            soundOn = false, oled = true, launcherOn = false,
+        )
+        assertEquals("Off", setting(off, "audio").sub)
+        assertEquals("On", setting(off, "display").sub)
+        assertEquals("Off", setting(off, "launcher").sub)
+        assertTrue(setting(off, "storage").sub != null)
+        assertTrue(setting(off, "refresh").sub != null)
+        assertTrue(setting(off, "about").sub != null)
+
+        val on = deckItemsFor(
+            4, data, null, emptyMap(),
+            soundOn = true, oled = false, launcherOn = true,
+        )
+        assertEquals("On", setting(on, "audio").sub)
+        assertEquals("Off", setting(on, "display").sub)
+        assertEquals("On", setting(on, "launcher").sub)
+    }
+}

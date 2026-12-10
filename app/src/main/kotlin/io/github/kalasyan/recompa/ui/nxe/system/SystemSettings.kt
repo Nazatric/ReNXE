@@ -301,11 +301,11 @@ private fun buildRows(
         ),
         SystemRow(
             id = "display",
-            label = "Display",
-            value = if (oled) "OLED black" else "NXE green",
-            description = "The authentic NXE green sky and reflective floor boot by " +
-                "default. Switch to pure black for OLED panels — the accents stay crisp " +
-                "emerald either way.",
+            label = "OLED Horizon",
+            value = if (oled) "On" else "Off",
+            description = "OLED Horizon: the authentic NXE green sky and reflective " +
+                "floor boot by default. Switch on for pure black on OLED panels — the " +
+                "accents stay crisp emerald either way. The tile shows On/Off live.",
             onActivate = onToggleOled,
         ),
         SystemRow(
@@ -323,14 +323,15 @@ private fun buildRows(
             value = BuildConfig.VERSION_NAME,
             description = "ReNXE ${BuildConfig.VERSION_NAME} — a faithful NXE dashboard " +
                 "for the Recompa catalog. UI assets and layout ported from " +
-                "Nostalgic-Xenia-Dashboard, pegasus-theme-npe and DashX360; backend from " +
+                "joecons97's Nostalgic-Xenia-Dashboard (used with the author's " +
+                "permission), pegasus-theme-npe and DashX360; backend from " +
                 "kalasyan/recompa. No telemetry, no ads.",
             onActivate = { },
         ),
     )
 }
 
-private fun storageLabel(choice: StorageChoice): String = when (choice) {
+internal fun storageLabel(choice: StorageChoice): String = when (choice) {
     StorageChoice.INTERNAL -> "Internal"
     else -> choice.name.lowercase().replaceFirstChar { it.uppercase() }
 }

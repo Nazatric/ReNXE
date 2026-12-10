@@ -6,8 +6,6 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -107,14 +107,25 @@ val DeckItem.progress: Float?
 
 enum class DeckControl { PAUSE, RESUME, CANCEL }
 
+/** Restores a persisted focus for the current deck: clamped, never stale, never negative. */
+internal fun clampDeckFocus(saved: Int, count: Int): Int =
+    if (count <= 0) 0 else saved.coerceIn(0, count - 1)
+
 /**
  * The horizontal NXE tile deck: `NXEBladeLayoutGroup`'s exact math (scale `0.79^step`,
  * compound overlap `1 - 0.88^step` with the first step forced to `0.01`, downward drop
  * `145 × (1 - scale)`) with DOTween's glide replaced by an `Animatable` focus position —
  * dragging moves it continuously, a fling decays and springs card to card, a tap on a
- * side tile glides it to the front, a tap on the front tile opens it. Cards are laid out
- * inside `offset`/`graphicsLayer`, so dragging animates at draw time; only the window
- * around the focus ever composes.
+ * side tile glides it to the front, a tap on the front tile opens it.
+ *
+ * Tiles are placed by real `offset`/`width`/`height` bounds at `offset = index − focus`:
+ * ahead tiles step right shrinking behind the hero (`zIndex = −offset`), the outgoing
+ * tile slides off-screen left fading out *below* every tile to its right
+ * ([NxeLayout.tileZ]) — so touch bounds always equal the rendered pixels 1:1.
+ * One gesture arbiter claims a drag only after touchSlop on the dominant horizontal
+ * axis and dispatches a tap only when it actually lands on a tile (never consumed on a
+ * miss), so channels/orb taps and the parent's vertical channel swipe keep working.
+ * Only the window around the focus ever composes.
  */
 @Composable
 fun TileDeck(
@@ -126,11 +137,12 @@ fun TileDeck(
     onControl: ((DeckItem.Download, DeckControl) -> Unit)? = null,
     controller: TileDeckController? = null,
     gesturesEnabled: Boolean = true,
+    initialFocus: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val focus = remember(deckId) { Animatable(0f) }
+    val focus = remember(deckId) { Animatable(clampDeckFocus(initialFocus, items.size).toFloat()) }
     var widthPx by remember { mutableFloatStateOf(0f) }
 
     val lastIndex = items.lastIndex
@@ -183,69 +195,132 @@ fun TileDeck(
             .fillMaxSize()
             .onSizeChanged { widthPx = it.width.toFloat() }
             .let { base ->
-                if (gesturesEnabled) base.pointerInput(items.size, deckId) {
-                detectTapGestures { position ->
-                    val list = currentItems
-                    if (list.isEmpty()) return@detectTapGestures
+                if (gesturesEnabled) base.pointerInput(items.size, deckId, k) {
+                    // Single gesture arbiter: children (controls/orb/channels are
+                    // composed above this Box) dispatch first, so anything they
+                    // consume is skipped here. A tap dispatches only when it lands
+                    // on a tile face; a drag is claimed only after touchSlop on the
+                    // dominant horizontal axis (vertical stays unconsumed for the
+                    // parent's channel swipe; a drag the edge strip already consumed
+                    // is ignored).
                     val kPx = with(density) { k.dp.toPx() }
-                    val hit = hitTest(list, focus.value, kPx, position.x, position.y, widthPx)
-                    if (hit != null) {
-                        if (hit == focus.value.roundToInt()) {
-                            currentOnOpen(list[hit])
-                        } else {
-                            glideTo(hit)
+                    val unit = NxeLayout.TILE_W * kPx * 0.9f
+                    val slop = viewConfiguration.touchSlop
+                    var down = Offset.Zero
+                    var prev = Offset.Zero
+                    var tracking = false
+                    var dragging = false
+                    var abandoned = false
+                    var velocityPx = 0f
+                    var lastNanos = 0L
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.isEmpty()) {
+                            tracking = false
+                            dragging = false
+                            abandoned = false
+                            continue
+                        }
+                        val change = event.changes[0]
+                        when {
+                            change.changedToDown() && !change.isConsumed -> {
+                                down = change.position
+                                prev = change.position
+                                tracking = true
+                                dragging = false
+                                abandoned = false
+                                velocityPx = 0f
+                                lastNanos = 0L
+                            }
+
+                            tracking && change.pressed -> {
+                                val dx = change.position.x - down.x
+                                val dy = change.position.y - down.y
+                                if (!dragging && !abandoned) {
+                                    when {
+                                        abs(dx) > slop && abs(dx) > abs(dy) -> {
+                                            dragging = true
+                                            lastNanos = 0L
+                                        }
+                                        abs(dy) > slop -> abandoned = true
+                                    }
+                                }
+                                if (dragging) {
+                                    if (change.isConsumed) {
+                                        // The edge strip (or a control) claimed this drag.
+                                        abandoned = true
+                                        dragging = false
+                                    } else {
+                                        val dragAmount = change.position.x - prev.x
+                                        val now = System.nanoTime()
+                                        if (lastNanos != 0L) {
+                                            val seconds = (now - lastNanos) / 1_000_000_000f
+                                            if (seconds in 0.0001f..0.1f) {
+                                                velocityPx = velocityPx * 0.55f + (dragAmount / seconds) * 0.45f
+                                            }
+                                        }
+                                        lastNanos = now
+                                        val target = (focus.value - dragAmount / unit)
+                                            .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
+                                        scope.launch { focus.snapTo(target) }
+                                    }
+                                }
+                                prev = change.position
+                            }
+
+                            !change.pressed && tracking -> {
+                                val wasDragging = dragging
+                                val wasAbandoned = abandoned
+                                tracking = false
+                                dragging = false
+                                abandoned = false
+                                if (wasDragging && !wasAbandoned && !change.isConsumed) {
+                                    change.consume()
+                                    val velocityIndex = (-velocityPx / unit).coerceIn(-20f, 20f)
+                                    velocityPx = 0f
+                                    lastNanos = 0L
+                                    val previous = focus.value.roundToInt()
+                                    scope.launch {
+                                        focus.animateDecay(velocityIndex, exponentialDecay(0.9f))
+                                        val settled = focus.value
+                                            .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
+                                        if (settled != focus.value) focus.snapTo(settled)
+                                        val target = settled.roundToInt()
+                                        focus.animateTo(
+                                            targetValue = target.toFloat(),
+                                            animationSpec = spring(
+                                                dampingRatio = 0.85f,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                        if (target != previous) {
+                                            NxeSound.play(
+                                                if (target > previous) "panel_right" else "panel_left",
+                                            )
+                                        }
+                                    }
+                                } else if (!wasDragging && !wasAbandoned && !change.isConsumed) {
+                                    // Tap: dispatch only on a hit; never consume a miss.
+                                    val dist = (change.position - down).getDistance()
+                                    if (dist < slop) {
+                                        val list = currentItems
+                                        val hit = hitTest(
+                                            list, focus.value, kPx,
+                                            change.position.x, change.position.y, widthPx,
+                                        )
+                                        if (hit != null) {
+                                            change.consume()
+                                            if (hit == focus.value.roundToInt()) {
+                                                currentOnOpen(list[hit])
+                                            } else {
+                                                glideTo(hit)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
-              .pointerInput(items.size, deckId) {
-                var velocityPx = 0f
-                var lastNanos = 0L
-                detectHorizontalDragGestures(
-                    onDragStart = { velocityPx = 0f; lastNanos = 0L },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        val now = System.nanoTime()
-                        if (lastNanos != 0L) {
-                            val seconds = (now - lastNanos) / 1_000_000_000f
-                            if (seconds in 0.0001f..0.1f) {
-                                velocityPx = velocityPx * 0.55f + (dragAmount / seconds) * 0.45f
-                            }
-                        }
-                        lastNanos = now
-                        val kPx = with(density) { k.dp.toPx() }
-                        val unit = NxeLayout.TILE_W * kPx * 0.9f
-                        val target = (focus.value - dragAmount / unit)
-                            .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
-                        scope.launch { focus.snapTo(target) }
-                    },
-                    onDragEnd = {
-                        val kPx = with(density) { k.dp.toPx() }
-                        val unit = NxeLayout.TILE_W * kPx * 0.9f
-                        val velocityIndex = (-velocityPx / unit).coerceIn(-20f, 20f)
-                        velocityPx = 0f
-                        lastNanos = 0L
-                        val previous = focus.value.roundToInt()
-                        scope.launch {
-                            focus.animateDecay(velocityIndex, exponentialDecay(0.9f))
-                            val settled = focus.value
-                                .coerceIn(0f, currentItems.lastIndex.coerceAtLeast(0).toFloat())
-                            if (settled != focus.value) focus.snapTo(settled)
-                            val target = settled.roundToInt()
-                            focus.animateTo(
-                                targetValue = target.toFloat(),
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                            )
-                            if (target != previous) {
-                                NxeSound.play(if (target > previous) "panel_right" else "panel_left")
-                            }
-                        }
-                    },
-                    onDragCancel = { velocityPx = 0f },
-                )
                 } else {
                     base
                 }
@@ -253,24 +328,29 @@ fun TileDeck(
     ) {
         if (items.isEmpty()) return@Box
 
+        val kPx = with(density) { k.dp.toPx() }
         window.value.forEach { index ->
             if (index !in items.indices) return@forEach
-            val base = index.coerceIn(0, items.lastIndex.coerceAtLeast(0))
-            val neighbor = (base + 1).coerceAtMost(items.lastIndex.coerceAtLeast(0))
-            val t = (focus.value - base).coerceIn(0f, 1f)
-            val xRef = lerp(NxeLayout.tileX(base), NxeLayout.tileX(neighbor), t)
-            val scale = lerp(NxeLayout.tileScale(base), NxeLayout.tileScale(neighbor), t)
-            val dropRef = lerp(NxeLayout.tileDrop(base), NxeLayout.tileDrop(neighbor), t)
-            val yRef = NxeLayout.TILE_CENTER - NxeLayout.TILE_H / 2f + dropRef
-            val isFront = abs(focus.value - base) < 0.5f
+            val offset = index - focus.value
+            if (offset < -1f) return@forEach // fully exited past the hero's left edge
+            val alpha = NxeLayout.tileAlpha(offset)
+            if (alpha <= 0.01f) return@forEach
+            val scale = NxeLayout.tileScaleAt(offset)
+            val xRef = NxeLayout.tileLeft(offset)
+            val yRef = NxeLayout.tileTop(offset)
+            // Cull tiles whose real bounds start past the right edge.
+            if ((NxeLayout.DECK_LEFT + xRef) * kPx > widthPx) return@forEach
+            val z = NxeLayout.tileZ(offset)
+            val isFront = abs(offset) < 0.5f
             TileFace(
                 item = items[index],
                 k = k,
                 scale = scale,
                 x = NxeLayout.DECK_LEFT + xRef,
                 y = yRef,
-                zIndexValue = 100f - index,
+                zIndexValue = z,
                 focused = isFront,
+                alphaValue = alpha,
             )
             val item = items[index]
             if (item is DeckItem.Download && currentOnControl != null) {
@@ -280,14 +360,13 @@ fun TileDeck(
                     x = NxeLayout.DECK_LEFT + xRef,
                     y = yRef,
                     scale = scale,
+                    zIndexValue = z + 0.5f,
                     onControl = { c -> currentOnControl?.invoke(item, c) },
                 )
             }
         }
     }
 }
-
-private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
 /** Pause / resume / cancel buttons drawn over a live download tile. */
 @Composable
@@ -297,6 +376,7 @@ private fun DownloadControls(
     x: Float,
     y: Float,
     scale: Float,
+    zIndexValue: Float,
     onControl: (DeckControl) -> Unit,
 ) {
     val btn = 40f
@@ -315,12 +395,13 @@ private fun DownloadControls(
     Row(
         modifier = Modifier
             .offset(
-                x = ((x + NxeLayout.TILE_W - totalW - 16f) * k).dp,
-                y = ((y + 14f) * k).dp,
+                // Sit inside the tile's real (scaled) top-right corner.
+                x = ((x + (NxeLayout.TILE_W - totalW - 16f) * scale) * k).dp,
+                y = ((y + 14f * scale) * k).dp,
             )
             .width((totalW * scale * k).dp)
             .height((btn * scale * k).dp)
-            .zIndex(140f),
+            .zIndex(zIndexValue),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icons.forEach { (res, control) ->
@@ -353,22 +434,22 @@ private fun hitTest(
     widthPx: Float,
 ): Int? {
     if (kPx <= 0f || items.isEmpty()) return null
-    val base = focusPos.toInt().coerceIn(0, items.lastIndex.coerceAtLeast(0))
     val widthRef = widthPx / kPx
     val maxStep = NxeLayout.visibleSteps(widthRef).coerceAtMost(16)
-    for (step in -3..maxStep) {
-        val index = base + step
-        if (index !in items.indices) continue
-        val b = index
-        val n = (b + 1).coerceAtMost(items.lastIndex)
-        val tt = (focusPos - b).coerceIn(0f, 1f)
-        val xRef = lerp(NxeLayout.tileX(b), NxeLayout.tileX(n), tt)
-        val scale = lerp(NxeLayout.tileScale(b), NxeLayout.tileScale(n), tt)
-        val dropRef = lerp(NxeLayout.tileDrop(b), NxeLayout.tileDrop(n), tt)
+    val center = floor(focusPos).toInt()
+    // Nearest the focus first: wherever tiles overlap (hero vs the next step), the
+    // nearest tile is the visually frontmost one and must win the hit.
+    val order = ((center - 2)..(center + maxStep))
+        .filter { it in items.indices }
+        .sortedBy { abs(it - focusPos) }
+    for (index in order) {
+        val offset = index - focusPos
+        if (offset < -1f) continue
+        val scale = NxeLayout.tileScaleAt(offset)
         val w = NxeLayout.TILE_W * scale * kPx
         val h = NxeLayout.TILE_H * scale * kPx
-        val left = (NxeLayout.DECK_LEFT + xRef) * kPx
-        val top = (NxeLayout.TILE_CENTER - NxeLayout.TILE_H / 2f + dropRef) * kPx
+        val left = (NxeLayout.DECK_LEFT + NxeLayout.tileLeft(offset)) * kPx
+        val top = NxeLayout.tileTop(offset) * kPx
         if (px in left..(left + w) && py in top..(top + h)) return index
     }
     return null

@@ -1,0 +1,9 @@
+<!-- source: images/icon-genre.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="256" android:viewportHeight="256"
+    android:autoMirrored="false">
+    <path android:pathData="M243.31 136L144 36.69C141.01 33.676 136.936 31.986 132.69 32L40 32C35.582 32 32 35.582 32 40L32 132.69C31.986 136.936 33.676 141.01 36.69 144L136 243.31C139.001 246.311 143.071 247.998 147.315 247.998C151.559 247.998 155.629 246.311 158.63 243.31L243.31 158.63C246.311 155.629 247.998 151.559 247.998 147.315C247.998 143.071 246.311 139.001 243.31 136L243.31 136M147.31 232L48 132.69L48 48L132.69 48L232 147.31L147.31 232M96 84C96 90.627 90.627 96 84 96C77.373 96 72 90.627 72 84C72 77.373 77.373 72 84 72C90.627 72 96 77.373 96 84L96 84"
+        android:fillColor="#FFFFFFFF"
+    />
+</vector>

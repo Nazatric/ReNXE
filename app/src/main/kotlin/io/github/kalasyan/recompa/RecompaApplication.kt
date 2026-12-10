@@ -10,6 +10,7 @@ import io.github.kalasyan.recompa.data.DownloadStorage
 import io.github.kalasyan.recompa.data.UserPrefs
 import io.github.kalasyan.recompa.install.InstallManager
 import io.github.kalasyan.recompa.install.UpdateCheckWorker
+import io.github.kalasyan.recompa.ui.nxe.CoverTimeouts
 import io.github.kalasyan.recompa.ui.nxe.audio.NxeSound
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -38,9 +39,12 @@ class RecompaApplication : Application(), SingletonImageLoader.Factory {
         ImageLoader.Builder(context)
             .crossfade(true)
             .components {
+                // Fast-fail cover art: a dead host must give up in seconds so the
+                // chain can jump to IGDB/the icon instead of pinning tiles for10 s.
                 val client = OkHttpClient.Builder()
-                    .connectTimeout(4, TimeUnit.SECONDS)
-                    .readTimeout(20, TimeUnit.SECONDS)
+                    .connectTimeout(CoverTimeouts.CONNECT_SECONDS, TimeUnit.SECONDS)
+                    .readTimeout(CoverTimeouts.READ_SECONDS, TimeUnit.SECONDS)
+                    .callTimeout(CoverTimeouts.CALL_SECONDS, TimeUnit.SECONDS)
                     .build()
                 add(OkHttpNetworkFetcherFactory(callFactory = client))
             }

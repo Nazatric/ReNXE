@@ -1,0 +1,9 @@
+<!-- source: logos/mame.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="13.7dp"
+    android:viewportWidth="3839.5" android:viewportHeight="1097.1"
+    android:autoMirrored="false">
+    <path android:pathData="M3608.8 268.3L3839.5 37.6L3211 37.6L3211 37.6L3204.2 37.6L2683.3 558.5L2683.3 0L2335.1 348.2L2335.1 0L1748.2 586.9L1748.3 0L1189.8 558.5L1189.8 0L841.6 348.2L841.6 0L0 841.6L348.2 841.6L662.6 527.3L662.6 875.5L943.6 594.5L943.6 804.7L651.2 1097.1L999.4 1097.1L1502 594.6L1502 841.6L1599.1 841.6L1599.1 841.6L1841.8 841.6L2156.1 527.3L2156.1 875.5L2437.1 594.5L2437.1 804.7L2400.3 841.6L3260.3 841.6L3490.9 610.9L2979.2 610.9L3035.2 554.9L3178.8 554.9L3409.5 324.3L3265.8 324.3L3321.8 268.3L3608.8 268.3"
+        android:fillColor="#FFFFFFFF"
+    />
+</vector>

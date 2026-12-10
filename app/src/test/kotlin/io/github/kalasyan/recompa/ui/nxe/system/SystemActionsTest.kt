@@ -16,8 +16,8 @@ import org.junit.Test
 /**
  * The System channel contract, on-device:
  *
- *  - every tile id resolves to exactly one [SystemAction] (and only the five
- *    real actions exist — Home Launcher is gone),
+ *  - every tile id resolves to exactly one [SystemAction] (the six real actions:
+ *    Audio, Storage, Display, Wallpaper, Refresh, About — no Home Launcher),
  *  - every action runs inside [guardSystemAction]: a healthy handler executes,
  *    a throwing handler is contained (toast instead of process death),
  *    cancellation still propagates to its coroutine,
@@ -25,16 +25,17 @@ import org.junit.Test
  *  - the About dialog always has its credit lines.
  *
  * These are the "zero exceptions" proofs for Audio, Download Storage,
- * OLED Horizon, Refresh Catalog and About.
+ * OLED Horizon, Wallpaper, Refresh Catalog and About.
  */
 class SystemActionsTest {
 
-    private val allIds = listOf("audio", "storage", "display", "refresh", "about")
+    private val allIds = listOf("audio", "storage", "display", "wallpaper", "refresh", "about")
 
     private val allActions = listOf(
         SystemAction.Audio,
         SystemAction.Storage,
         SystemAction.Display,
+        SystemAction.Wallpaper,
         SystemAction.Refresh,
         SystemAction.About,
     )
@@ -45,7 +46,7 @@ class SystemActionsTest {
             assertNotNull("id $id must resolve", SystemAction.resolve(id))
         }
         assertEquals(
-            "the five actions must be distinct",
+            "the six actions must be distinct",
             allIds.size,
             allIds.map { SystemAction.resolve(it) }.distinct().size,
         )
@@ -63,7 +64,7 @@ class SystemActionsTest {
     fun systemChannelTilesMatchResolvableActionsExactly() {
         val items = deckItemsFor(4, DashboardData(), null, emptyMap())
         val settings = items.filterIsInstance<DeckItem.Setting>()
-        assertEquals("five System tiles, no launcher", 5, settings.size)
+        assertEquals("six System tiles, no launcher", 6, settings.size)
         assertEquals(allIds, settings.map { it.id })
         settings.forEach { tile ->
             assertNotNull("${tile.id} must resolve", SystemAction.resolve(tile.id))

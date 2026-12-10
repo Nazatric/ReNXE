@@ -410,7 +410,10 @@ private fun DownloadControls(
         modifier = Modifier
             .offset(
                 // Sit inside the tile's real (scaled) top-right corner.
-                x = ((x + (NxeLayout.TILE_W - totalW - 16f) * scale) * k).dp,
+                x = ((x + (
+                    (NxeLayout.TILE_W - NxeLayout.TILE_H * (2f / 3f)) / 2f +
+                        NxeLayout.TILE_H * (2f / 3f) - totalW - 16f
+                    ) * scale) * k).dp,
                 y = ((y + 14f * scale) * k).dp,
             )
             .width((totalW * scale * k).dp)
@@ -460,9 +463,17 @@ private fun hitTest(
         val offset = index - focusPos
         if (offset < -1f) continue
         val scale = NxeLayout.tileScaleAt(offset)
-        val w = NxeLayout.TILE_W * scale * kPx
+        // Portrait game faces are case-sized and centred in the landscape slot; the
+        // hit area matches the VISIBLE face, not the full4:3 slot.
+        val faceRefW = when (items[index]) {
+            is DeckItem.Game, is DeckItem.Update, is DeckItem.Download ->
+                NxeLayout.TILE_H * (2f / 3f)
+            else -> NxeLayout.TILE_W
+        }
+        val w = faceRefW * scale * kPx
         val h = NxeLayout.TILE_H * scale * kPx
-        val left = (NxeLayout.DECK_LEFT + NxeLayout.tileLeft(offset)) * kPx
+        val left = (NxeLayout.DECK_LEFT + NxeLayout.tileLeft(offset) +
+            (NxeLayout.TILE_W - faceRefW) / 2f * scale) * kPx
         val top = NxeLayout.tileTop(offset) * kPx
         if (px in left..(left + w) && py in top..(top + h)) return index
     }

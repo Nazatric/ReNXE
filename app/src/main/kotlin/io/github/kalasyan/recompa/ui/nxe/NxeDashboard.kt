@@ -200,6 +200,11 @@ fun NxeDashboardScreen() {
                             NxeSound.play("select")
                             vm.setOledHorizon(!oled)
                         }
+                        SystemAction.Wallpaper -> {
+                            NxeSound.play("select")
+                            wallpaper = (wallpaper + 1) % 10
+                            toast.show("Wallpaper", "Style $wallpaper of 10")
+                        }
                         SystemAction.Refresh -> {
                             NxeSound.play("select")
                             vm.refresh()
@@ -230,6 +235,7 @@ fun NxeDashboardScreen() {
         deckItemsFor(
             channel, data, storeFilter, phases,
             soundOn = soundOn, oled = oled, downloadStorage = downloadStorage,
+            wallpaper = wallpaper,
         )
     }
     val deckId = "ch$channel:${storeFilter?.id}"
@@ -616,6 +622,7 @@ internal fun deckItemsFor(
     soundOn: Boolean = true,
     oled: Boolean = false,
     downloadStorage: StorageChoice = StorageChoice.INTERNAL,
+    wallpaper: Int = 0,
 ): List<DeckItem> = when (channel) {
     0 -> data.myGames.map { DeckItem.Game(it) }
     1 -> {
@@ -625,7 +632,7 @@ internal fun deckItemsFor(
                 id = "store:all",
                 label = "All Games",
                 sub = "${data.all.size} games",
-                iconRes = R.drawable.ic_store_all,
+                iconRes = R.drawable.logo_allgames,
                 accent = true,
             )
             data.all.groupingBy { it.port.originalPlatform }.eachCount()
@@ -643,7 +650,7 @@ internal fun deckItemsFor(
                     id = "genre:$genre",
                     label = genre.replaceFirstChar { it.uppercase() },
                     sub = "$count games",
-                    iconRes = R.drawable.ic_store_genre,
+                    iconRes = R.drawable.logo_genre,
                 )
             }
             folders
@@ -672,7 +679,7 @@ internal fun deckItemsFor(
                         id = "update_all",
                         label = "Update All",
                         sub = "${data.updates.size} ready",
-                        iconRes = R.drawable.ic_update_all,
+                        iconRes = R.drawable.nxe_update,
                         accent = true,
                     ),
                 )
@@ -691,6 +698,9 @@ internal fun deckItemsFor(
             "display", "OLED Horizon", if (oled) "On" else "Off", R.drawable.nxe_sys_display,
         ),
         DeckItem.Setting(
+            "wallpaper", "Wallpaper", "$wallpaper of 10", R.drawable.nxe_themes,
+        ),
+        DeckItem.Setting(
             "refresh", "Refresh Catalog", "Check now", R.drawable.nxe_sys_refresh,
         ),
         DeckItem.Setting(
@@ -704,23 +714,61 @@ internal fun deckItemsFor(
  * blurry white-gamepad squares. Unknown ids fall back to the generic gamepad, and the
  * platform's real name always ships as the tile's label.
  */
-internal fun platformIconFor(platformId: String): Int = when {
-    listOf(
-        "nes", "snes", "n64", "gc", "wii", "switch", "gb", "nds", "3ds", "virtual",
-    ).any { platformId.startsWith(it) } -> R.drawable.ic_pf_nintendo
-    platformId.startsWith("ps") -> R.drawable.ic_pf_playstation
-    listOf("dc", "saturn", "genesis", "mega", "scd", "sega", "32x").any { platformId.startsWith(it) } ->
-        R.drawable.ic_pf_sega
-    platformId.startsWith("xbox") -> R.drawable.ic_pf_xbox
-    listOf("win", "dos", "linux", "mac", "steam").any { platformId.startsWith(it) } ->
-        R.drawable.ic_pf_pc
-    listOf("arcade", "mame", "fbneo", "neogeo", "cp").any { platformId.startsWith(it) } ->
-        R.drawable.ic_pf_arcade
-    listOf("3do", "jag", "amiga", "atari", "cdi", "odyssey", "channelf").any {
-        platformId.startsWith(it)
-    } -> R.drawable.ic_pf_handheld
-    else -> R.drawable.ic_store_platform
+internal fun platformIconFor(platformId: String): Int {
+    // Real console logos from anthonycaccese/art-book-next-es-de (SVG -> vector
+    // drawables). Exact ids first, then family prefixes, then the real `ports` mark.
+    val id = platformId.lowercase()
+    EXACT_LOGOS[id]?.let { return it }
+    return when {
+        id.startsWith("ps") -> R.drawable.logo_psx          // any newer PlayStation
+        id.startsWith("xbox") -> R.drawable.logo_xbox
+        else -> R.drawable.logo_ports                       // the real `ports` mark
+    }
 }
+
+/** Exact platform id -> art-book logo drawable. */
+private val EXACT_LOGOS: Map<String, Int> = mapOf(
+    "nes" to R.drawable.logo_nes, "snes" to R.drawable.logo_snes,
+    "sfc" to R.drawable.logo_sfc, "famicom" to R.drawable.logo_famicom,
+    "n64" to R.drawable.logo_n64, "gc" to R.drawable.logo_gc,
+    "gamecube" to R.drawable.logo_gc, "wii" to R.drawable.logo_wii,
+    "wiiu" to R.drawable.logo_wiiu, "switch" to R.drawable.logo_switch,
+    "switch2" to R.drawable.logo_switch, "gb" to R.drawable.logo_gb,
+    "gbc" to R.drawable.logo_gbc, "gba" to R.drawable.logo_gba,
+    "nds" to R.drawable.logo_nds, "ds" to R.drawable.logo_nds,
+    "3ds" to R.drawable.logo_n3ds, "n3ds" to R.drawable.logo_n3ds,
+    "virtual" to R.drawable.logo_virtualboy, "virtualboy" to R.drawable.logo_virtualboy,
+    "ps1" to R.drawable.logo_psx, "psx" to R.drawable.logo_psx,
+    "ps2" to R.drawable.logo_ps2, "ps3" to R.drawable.logo_ps3,
+    "ps4" to R.drawable.logo_ps4, "ps5" to R.drawable.logo_psx,
+    "psp" to R.drawable.logo_psp, "psvita" to R.drawable.logo_psvita,
+    "xbox" to R.drawable.logo_xbox, "xbox360" to R.drawable.logo_xbox360,
+    "dc" to R.drawable.logo_dreamcast, "dreamcast" to R.drawable.logo_dreamcast,
+    "saturn" to R.drawable.logo_saturn, "genesis" to R.drawable.logo_megadrive,
+    "megadrive" to R.drawable.logo_megadrive, "scd" to R.drawable.logo_segacd,
+    "segacd" to R.drawable.logo_segacd, "32x" to R.drawable.logo_sega32x,
+    "mastersystem" to R.drawable.logo_mastersystem, "gamegear" to R.drawable.logo_gamegear,
+    "pc" to R.drawable.logo_pc, "win" to R.drawable.logo_windows,
+    "windows" to R.drawable.logo_windows, "dos" to R.drawable.logo_dos,
+    "mac" to R.drawable.logo_macintosh, "macos" to R.drawable.logo_macintosh,
+    "linux" to R.drawable.logo_desktop, "steam" to R.drawable.logo_steam,
+    "epic" to R.drawable.logo_epic,
+    "arcade" to R.drawable.logo_arcade, "mame" to R.drawable.logo_mame,
+    "fbneo" to R.drawable.logo_fbneo, "fba" to R.drawable.logo_fba,
+    "neogeo" to R.drawable.logo_neogeo, "cp" to R.drawable.logo_cps1,
+    "cps" to R.drawable.logo_cps1, "cps1" to R.drawable.logo_cps1,
+    "3do" to R.drawable.logo_3do, "jag" to R.drawable.logo_atarijaguar,
+    "jaguar" to R.drawable.logo_atarijaguar, "atari" to R.drawable.logo_atari2600,
+    "cdi" to R.drawable.logo_cdimono1, "odyssey" to R.drawable.logo_odyssey2,
+    "odyssey2" to R.drawable.logo_odyssey2, "channelf" to R.drawable.logo_channelf,
+    "amiga" to R.drawable.logo_amiga, "tg16" to R.drawable.logo_tg16,
+    "pcengine" to R.drawable.logo_pcengine, "wonderswan" to R.drawable.logo_wonderswan,
+    "ngpc" to R.drawable.logo_ngpc, "pico8" to R.drawable.logo_pico8,
+    "zxspectrum" to R.drawable.logo_zxspectrum, "msx" to R.drawable.logo_msx,
+    "c64" to R.drawable.logo_c64, "apple2" to R.drawable.logo_apple2,
+    "scummvm" to R.drawable.logo_scummvm,
+    "other" to R.drawable.logo_ports, "unknown" to R.drawable.logo_ports,
+)
 
 /** The NXE background for a wallpaper slot: 0 is the NPE stage, 1-9 OrthoDad's set. */
 internal fun wallpaperRes(index: Int): Int = when (index) {

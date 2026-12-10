@@ -1,7 +1,12 @@
 package io.github.kalasyan.recompa.ui.nxe
 
 import io.github.kalasyan.recompa.core.catalog.CatalogParser
+import io.github.kalasyan.recompa.core.catalog.Art
+import io.github.kalasyan.recompa.core.install.PortStatus
+import io.github.kalasyan.recompa.ui.nxe.deck.DeckItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,5 +98,157 @@ class CoverArtTest {
         val chain = CoverArt.backdropUrls(withHero)
         assertEquals(withHero.art!!.hero, chain.first())
         assertEquals(chain.size, chain.toSet().size)
+    }
+
+    // ------------------------------------------------- fail-over hardening (D)
+
+    @Test
+    fun `protocol-relative urls are normalized to https`() {
+        assertEquals(
+            "https://files.recompa.app/cover.jpg",
+            CoverArt.normalize("//files.recompa.app/cover.jpg"),
+        )
+        assertEquals(
+            "https://cdn.example.com/a.png",
+            CoverArt.normalize("https://cdn.example.com/a.png"),
+        )
+        assertNull(CoverArt.normalize(null))
+        assertNull(CoverArt.normalize("   "))
+        // A // URL stored in the live schema survives the chain as fetchable https.
+        val protoRelative = ports.first().copy(
+            art = Art(cover = "//files.recompa.app/wiiu-cover.jpg"),
+        )
+        assertEquals(
+            listOf("https://files.recompa.app/wiiu-cover.jpg"),
+            CoverArt.urls(protoRelative),
+        )
+    }
+
+    @Test
+    fun `a host demotes only after two consecutive failures and recovers`() {
+        CoverHosts.clear()
+        var now = 1_000L
+        val previousClock = CoverHosts.clock
+        CoverHosts.clock = { now }
+        try {
+            val blocked = "https://blocked.example.com/cover.jpg"
+            val healthy = "https://healthy.example.com/cover.jpg"
+            val chain = listOf(blocked, healthy)
+
+            //1st failure: not yet demoted — the order is untouched.
+            CoverHosts.report(blocked, java.io.IOException("reset"))
+            assertEquals(chain, CoverHosts.order(chain))
+
+            // 2nd consecutive failure: demoted to the back, so every remaining tile
+            // jumps to IGDB/the icon immediately.
+            CoverHosts.report(blocked, java.io.IOException("reset"))
+            assertEquals(listOf(healthy, blocked), CoverHosts.order(chain))
+
+            // A load clears the count: later failures must re-earn the demotion.
+            CoverHosts.reachable(blocked)
+            assertEquals(chain, CoverHosts.order(chain))
+            CoverHosts.report(blocked, java.io.IOException("reset"))
+            assertEquals(chain, CoverHosts.order(chain))
+
+            // Non-transport errors never demote a host.
+            CoverHosts.report(blocked, IllegalStateException("decode"))
+            assertEquals(chain, CoverHosts.order(chain))
+
+            // The retry window expires and the host is tried again.
+            CoverHosts.report(blocked, java.io.IOException("reset"))
+            now += 11 * 60 * 1000L
+            assertEquals(chain, CoverHosts.order(chain))
+        } finally {
+            CoverHosts.clock = previousClock
+            CoverHosts.clear()
+        }
+    }
+
+    @Test
+    fun `cover fetches fail over within five seconds`() {
+        // Dedicated fast-fail OkHttp: connect3 + read4 under a5s call budget, so a
+        // dead host hands the chain to the next URL in milliseconds, never10s.
+        assertEquals(3L, CoverTimeouts.CONNECT_SECONDS)
+        assertEquals(4L, CoverTimeouts.READ_SECONDS)
+        assertEquals(5L, CoverTimeouts.CALL_SECONDS)
+        assertTrue(
+            "call budget must cover connect+read",
+            CoverTimeouts.CALL_SECONDS <= CoverTimeouts.CONNECT_SECONDS + CoverTimeouts.READ_SECONDS + 1,
+        )
+    }
+
+    @Test
+    fun `wii u and the whole catalog resolve from the live schema`() {
+        val wiiU = ports.filter { it.originalPlatform == "wiiu" }
+        assertTrue("fixture must carry Wii U entries", wiiU.isNotEmpty())
+        wiiU.forEach { port ->
+            val urls = CoverArt.urls(port)
+            assertTrue("Wii U ${port.game} resolved nothing", urls.isNotEmpty())
+            assertTrue(urls.all(::httpOk))
+        }
+        // The Store channel exposes both the All Games and the Wii U folders.
+        fun entry(port: io.github.kalasyan.recompa.core.catalog.Port) = GameEntry(
+            port = port,
+            platformName = port.originalPlatform,
+            typeName = port.type,
+            coverUrl = null,
+            status = PortStatus.NotInstalled,
+        )
+        val store = deckItemsFor(
+            1,
+            DashboardData(all = ports.map(::entry)),
+            null,
+            emptyMap(),
+        )
+        val ids = store.mapNotNull {
+            when (it) {
+                is DeckItem.Folder -> it.id
+                is DeckItem.Setting -> it.id
+                else -> null
+            }
+        }
+        assertTrue("All Games folder", "store:all" in ids)
+        assertTrue("Wii U folder", "platform:wiiu" in ids)
+        val allGames = store.filterIsInstance<DeckItem.Folder>().first { it.id == "store:all" }
+        assertEquals(io.github.kalasyan.recompa.R.drawable.logo_allgames, allGames.iconRes)
+    }
+
+    @Test
+    fun `every fixture platform maps to a real extracted console logo`() {
+        val platforms = ports.map { it.originalPlatform }.distinct()
+        assertTrue(platforms.size >= 20)
+        for (id in platforms) {
+            val icon = io.github.kalasyan.recompa.ui.nxe.platformIconFor(id)
+            assertTrue("no logo for platform $id", icon != 0)
+            // Real extracted marks only: never the deleted homemade generic icons.
+            assertTrue(
+                "logo for $id must be an art-book logo",
+                icon != io.github.kalasyan.recompa.R.drawable.ic_empty_library,
+            )
+        }
+        // Named guarantees from the acceptance list.
+        assertEquals(
+            io.github.kalasyan.recompa.R.drawable.logo_xbox360,
+            io.github.kalasyan.recompa.ui.nxe.platformIconFor("xbox360"),
+        )
+        assertEquals(
+            io.github.kalasyan.recompa.R.drawable.logo_wiiu,
+            io.github.kalasyan.recompa.ui.nxe.platformIconFor("wiiu"),
+        )
+        assertEquals(
+            io.github.kalasyan.recompa.R.drawable.logo_ports,
+            io.github.kalasyan.recompa.ui.nxe.platformIconFor("something-new"),
+        )
+    }
+
+    @Test
+    fun `the coil image loader factory is implemented by the application`() {
+        // NxeCoverImage must go through the globally registered fast-fail loader.
+        assertTrue(
+            "RecompaApplication must implement SingletonImageLoader.Factory",
+            coil3.SingletonImageLoader.Factory::class.java.isAssignableFrom(
+                io.github.kalasyan.recompa.RecompaApplication::class.java,
+            ),
+        )
     }
 }

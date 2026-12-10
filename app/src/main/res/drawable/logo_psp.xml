@@ -1,0 +1,15 @@
+<!-- source: logos/psp.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="8.3dp"
+    android:viewportWidth="264" android:viewportHeight="45.44"
+    android:autoMirrored="false">
+    <path android:pathData="M0 0L82.252 0L82.252 24.341L3.25 24.341L3.25 45.439L0 45.439L0 21.097L79.002 21.097L79.002 3.242L0 3.242L0 0"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M184.999 24.341L184.999 45.439L181.749 45.439L181.749 21.097L260.75 21.097L260.75 3.242L181.749 3.242L181.749 -0.001L264 -0.001L264 24.341L184.999 24.341"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M124.191 0L124.191 42.195L82.252 42.195L82.252 45.439L127.622 45.439L127.622 3.242L169.561 3.242L169.561 -0.001L124.191 -0.001"
+        android:fillColor="#FFFFFFFF"
+    />
+</vector>

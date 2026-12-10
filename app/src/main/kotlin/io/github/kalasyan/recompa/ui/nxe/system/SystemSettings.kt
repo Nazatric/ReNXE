@@ -6,6 +6,10 @@ import androidx.compose.animation.core.EaseIn
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +66,7 @@ internal sealed interface SystemAction {
     data object Storage : SystemAction
     data object Display : SystemAction
     data object Refresh : SystemAction
+    data object Wallpaper : SystemAction
     data object About : SystemAction
 
     companion object {
@@ -70,6 +75,7 @@ internal sealed interface SystemAction {
             "storage" -> Storage
             "display" -> Display
             "refresh" -> Refresh
+            "wallpaper" -> Wallpaper
             "about" -> About
             else -> null
         }
@@ -132,7 +138,7 @@ private fun SystemDialogFrame(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(progress.value * 0.62f)
+                .alpha(progress.value * 0.72f)
                 .background(Color.Black)
                 .pointerInput(Unit) { detectTapGestures(onTap = { currentClose() }) },
         )
@@ -158,14 +164,26 @@ private fun SystemDialogFrame(
                 Modifier
                     .fillMaxWidth(0.62f)
                     .clip(RoundedCornerShape((8f * k).dp))
+                    // Solid frosted panel — background tiles can never bleed through.
                     .background(
-                        Brush.verticalGradient(
-                            listOf(palette.panel.copy(alpha = 0.97f), Color(0xFF141A21)),
-                        ),
+                        Brush.verticalGradient(listOf(Color(0xFF161E26), Color(0xFF0F151B))),
                     )
-                    .padding((26f * k).dp),
+                    .border(
+                        (1.2f * k).dp,
+                        Color.White.copy(alpha = 0.22f),
+                        RoundedCornerShape((8f * k).dp),
+                    ),
             ) {
-                content(Modifier)
+                // Real NXE glass trim from benderthemes (slot-glass) over the solid fill.
+                Image(
+                    painter = painterResource(R.drawable.nxe_slot_glass),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize().alpha(0.20f),
+                )
+                Box(Modifier.padding((26f * k).dp)) {
+                    content(Modifier)
+                }
             }
             Spacer(Modifier.height((18f * k).dp))
             GamepadHintRow(

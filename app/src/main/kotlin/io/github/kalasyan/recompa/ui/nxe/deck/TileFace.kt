@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -17,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,14 +72,21 @@ fun TileFace(
 ) {
     val palette = NxeColors.palette
     val innerK = k * scale
-    val faceW = NxeLayout.TILE_W * innerK
+    // Game/Update/Download tiles are authentic case-proportioned portrait cards
+    // (2:3, SteamGridDB/box-art ratio); system and platform/category tiles keep the
+    // wide NXE4:3 slot. Portrait faces are centred inside the landscape slot.
+    val portrait = item is DeckItem.Game || item is DeckItem.Update ||
+        item is DeckItem.Download
+    val faceRefW = if (portrait) NxeLayout.TILE_H * (2f / 3f) else NxeLayout.TILE_W
+    val slotDx = (NxeLayout.TILE_W - faceRefW) / 2f
+    val faceW = faceRefW * innerK
     val faceH = NxeLayout.TILE_H * innerK
     val reflH = NxeLayout.REFLECTION * innerK
     val totalH = faceH + reflH
     val faceShape = RoundedCornerShape((8f * innerK).dp)
     Box(
         modifier = modifier
-            .offset(x = (x * k).dp, y = (y * k).dp)
+            .offset(x = ((x + slotDx * scale) * k).dp, y = (y * k).dp)
             .width(faceW.dp)
             .height(totalH.dp)
             .zIndex(zIndexValue)
@@ -94,24 +102,23 @@ fun TileFace(
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
                 is DeckItem.Folder -> IconFace(
-                    icon = item.iconRes ?: R.drawable.ic_store_platform,
+                    icon = item.iconRes ?: R.drawable.logo_ports,
                     label = item.label,
-                    sub = item.sub,
                     k = innerK,
                 )
                 is DeckItem.Update -> CoverFace(item.update.entry, innerK)
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
-                is DeckItem.Setting -> IconFace(item.iconRes, item.label, item.sub, innerK)
+                is DeckItem.Setting -> IconFace(item.iconRes, item.label, innerK)
                 is DeckItem.Empty -> IconFace(
                     icon = R.drawable.ic_empty_library,
                     label = item.label,
-                    sub = item.sub,
                     k = innerK,
                 )
             }
-            // Bottom scrim + name (Title_Bottom of the prefab): one bold line with a
-            // soft drop shadow, generous bottom padding — never collides with `sub`.
-            if (item.title.isNotBlank()) {
+            // Bottom footer strip (Title_Bottom of the prefab): a soft0->72% scrim
+            // strictly behind ONE title line with the live status right-aligned next
+            // to it. Rear stacked tiles show no text at all — never clipped half-words.
+            if (item.title.isNotBlank() && focused) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -119,30 +126,44 @@ fun TileFace(
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.78f),
+                                1f to Color.Black.copy(alpha = 0.72f),
                             ),
                         )
-                        .padding(horizontal = (16f * innerK).dp, vertical = (12f * innerK).dp),
+                        .padding(horizontal = (14f * innerK).dp, vertical = (10f * innerK).dp),
                 ) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontFamily = NxeFont,
-                        fontSize = (30f * innerK).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.85f),
-                                offset = Offset(innerK, 2f * innerK),
-                                blurRadius = 4f * innerK,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontFamily = NxeFont,
+                            fontSize = (26f * innerK).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.85f),
+                                    offset = Offset(innerK, 2f * innerK),
+                                    blurRadius = 4f * innerK,
+                                ),
                             ),
-                        ),
-                    )
+                            modifier = Modifier.weight(1f),
+                        )
+                        item.sub?.let { sub ->
+                            Text(
+                                text = sub,
+                                color = Color(0xFF8CE000),
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = (15f * innerK).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = (8f * innerK).dp),
+                            )
+                        }
+                    }
                 }
             }
-            // Top status line (Title_Top pattern) when the tile carries one.
-            item.topLine?.let { top ->
+            // Top status line only on the focused hero (same rear-clutter rule).
+            if (focused) item.topLine?.let { top ->
                 Text(
                     text = top,
                     color = Color.White,
@@ -237,13 +258,13 @@ fun TileFace(
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
                 is DeckItem.Folder -> IconFace(
-                    item.iconRes ?: R.drawable.ic_store_platform, item.label, null, innerK,
+                    item.iconRes ?: R.drawable.logo_ports, item.label, innerK,
                 )
                 is DeckItem.Update -> CoverFace(item.update.entry, innerK)
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
-                is DeckItem.Setting -> IconFace(item.iconRes, item.label, null, innerK)
+                is DeckItem.Setting -> IconFace(item.iconRes, item.label, innerK)
                 is DeckItem.Empty -> IconFace(
-                    R.drawable.ic_empty_library, item.label, null, innerK,
+                    R.drawable.ic_empty_library, item.label, innerK,
                 )
             }
             Box(
@@ -261,43 +282,43 @@ fun TileFace(
 }
 
 /**
- * The glossy NXE cover card: a subtly blurred/darkened fill of the same art behind a
- * strictly uncropped `ContentScale.Fit` copy, so poster/case proportions (portrait
- * box art like `[PROTOTYPE]`) are never decapitated — the letterbox zones read as a
- * tinted extension of the art instead of black bars. On API 31+ `blur` renders the
- * real gaussian fill; below that the darkened crop stands in.
+ * Game cover face: the tile IS an authentic case-proportioned2:3 portrait card, so
+ * the art fills it edge-to-edge (Crop, top-center — faces are never chopped) with
+ * zero side bars and zero black strips. The real NXE glass trim (benderthemes
+ * slot-glass) lies over the art, and a soft0->72% scrim runs only behind the title.
+ * The green disc fallback shows solely while art loads or has failed — never under
+ * a loaded cover — and carries no text (the footer strip owns the title).
  */
 @Composable
 private fun CoverFace(entry: GameEntry, k: Float) {
-    val palette = NxeColors.palette
     Box(Modifier.fillMaxSize().background(Color(0xFF12160F))) {
-        // Blurred, darkened fill of the same art chain behind a strictly uncropped
-        // copy: letterbox zones read as a tinted extension of the art, never black bars.
         NxeCoverImage(
             urls = entry.coverUrls,
-            contentDescription = null,
+            contentDescription = entry.port.game,
             contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NxeFallbackCover(modifier = Modifier.fillMaxSize())
+        }
+        Image(
+            painter = painterResource(R.drawable.nxe_slot_glass),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
             modifier = Modifier
                 .fillMaxSize()
-                .blur((26f * k).dp),
+                .alpha(0.35f),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f)),
+                .background(
+                    Brush.verticalGradient(
+                        0.52f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.72f),
+                    ),
+                ),
         )
-        NxeCoverImage(
-            urls = entry.coverUrls,
-            contentDescription = entry.port.game,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            NxeFallbackCover(
-                title = entry.port.game,
-                platform = entry.platformName,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
     }
 }
 
@@ -307,7 +328,7 @@ private fun CoverFace(entry: GameEntry, k: Float) {
  * scrim (from [TileFace]) and the count/state as a glossy pill badge.
  */
 @Composable
-private fun IconFace(icon: Int, label: String, sub: String?, k: Float) {
+private fun IconFace(icon: Int, label: String, k: Float) {
     val palette = NxeColors.palette
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -334,30 +355,5 @@ private fun IconFace(icon: Int, label: String, sub: String?, k: Float) {
                 .width((NxeLayout.TILE_W * k * 0.40f).dp)
                 .height((NxeLayout.TILE_H * k * 0.46f).dp),
         )
-        if (sub != null) {
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .offset(y = (NxeLayout.TILE_H * k * 0.27f).dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .border(
-                        (1.2f * k).dp,
-                        palette.emerald.copy(alpha = 0.65f),
-                        RoundedCornerShape(50),
-                    )
-                    .padding(horizontal = (14f * k).dp, vertical = (5f * k).dp),
-            ) {
-                Text(
-                    text = sub,
-                    color = Color.White.copy(alpha = 0.95f),
-                    fontFamily = NxeFont,
-                    fontSize = (20f * k).sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+}
 }

@@ -119,6 +119,14 @@ jobs:
           apk=$(ls app/build/outputs/apk/release/*.apk)
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
 
+      - name: APK size diagnostics
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          echo "::notice::release-apk-bytes=$(stat -c %s "$apk")"
+          echo "::notice::debug-apk-bytes=$(stat -c %s "$(ls app/build/outputs/apk/debug/*.apk | head -n 1)")"
+          echo "::notice::release-apk-top10: $(unzip -l "$apk" | sort -rn -k1 | head -11 | awk '{printf "%s=%s ", $4, $1}')"
+          echo "release APK is $(( $(stat -c %s "$apk") / 1024 / 1024 )) MB"
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,15 @@
+<!-- source: logos/ps2.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="8.4dp"
+    android:viewportWidth="264" android:viewportHeight="46"
+    android:autoMirrored="false">
+    <path android:pathData="M260.742 3.254L260.742 21.136L181.753 21.136L181.753 45.524L264 45.524L264 42.272L185.009 42.272L185.009 24.39L264 24.39L264 0L181.753 0L181.753 3.254L260.742 3.254"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M169.565 0L169.565 3.254L127.611 3.254L127.611 45.524L82.247 45.524L82.247 42.272L124.2 42.272L124.2 0L169.565 0"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M3.254 45.524L3.254 24.39L82.247 24.39L82.247 0L0 0L0 3.201L78.995 3.254L78.995 21.136L0 21.136L0 45.524L3.254 45.524"
+        android:fillColor="#FFFFFFFF"
+    />
+</vector>

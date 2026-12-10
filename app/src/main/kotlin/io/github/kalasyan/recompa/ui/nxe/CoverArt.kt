@@ -1,11 +1,9 @@
 package io.github.kalasyan.recompa.ui.nxe
 
 import android.util.Log
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,32 +11,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.kalasyan.recompa.R
 import io.github.kalasyan.recompa.core.catalog.Port
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Artwork URL resolution for the catalog's ports — the app-side half of upstream
  * recompa's artwork fix (`Fall back to IGDB images when SteamGridDB ones do not load`,
  * commit `1d86677`, plus `f73598f`'s blocked-host reordering).
  *
- * The catalog stores absolute URLs. A cover is never a single shot: the ordered chain
- * is SteamGridDB's grid → IGDB's cover → the port's icon → the hero → the first
- * screenshot, so a SteamGridDB outage (or a CDN blocked by an ISP) still leaves a
- * picture to show. [backdrops] orders the wide art first for full-bleed backgrounds.
+ * The catalog stores absolute URLs (and occasionally protocol-relative `//host/...`
+ * ones, which [normalize] lifts to https). A cover is never a single shot: the
+ * ordered chain is SteamGridDB's grid → IGDB's cover → the port's icon → the hero →
+ * the first screenshot, so a SteamGridDB outage (or a CDN blocked by an ISP) still
+ * leaves a picture to show. [backdropUrls] orders the wide art first for
+ * full-bleed backgrounds.
  *
  * Pure JVM: unit tests run this against a real published `index.json` sample.
  */
+/** Fast-fail budget for cover fetches (unit-testable constants). */
+object CoverTimeouts {
+    const val CONNECT_SECONDS = 3L
+    const val READ_SECONDS = 4L
+    const val CALL_SECONDS = 5L
+}
+
 object CoverArt {
+
+    /**
+     * Protocol-relative sources (`//files.recompa.app/…`) are common in the live
+     * catalog; Coil cannot fetch them raw, so every emitted URL is normalized first.
+     */
+    fun normalize(url: String?): String? = when {
+        url.isNullOrBlank() -> null
+        url.startsWith("//") -> "https:$url"
+        else -> url
+    }
 
     /** Every candidate a tile/detail cover may try, best first. */
     fun urls(port: Port): List<String> {
@@ -49,7 +62,7 @@ object CoverArt {
             art?.hero?.let { add(it) }               // wide, last resort for a tile
             art?.screenshots?.firstOrNull()?.let { add(it) }
         }
-        return chain.filter(::isHttp).distinct()
+        return chain.mapNotNull(::normalize).filter(::isHttp).distinct()
     }
 
     /** Wide backdrop candidates for the full-screen Details background. */
@@ -60,7 +73,7 @@ object CoverArt {
             art?.covers?.let { addAll(it) }
             port.media?.icon?.let { add(it) }
         }
-        return chain.filter(::isHttp).distinct()
+        return chain.mapNotNull(::normalize).filter(::isHttp).distinct()
     }
 
     private fun isHttp(url: String) =
@@ -70,30 +83,57 @@ object CoverArt {
 /**
  * Hosts that failed recently, so a blocked CDN sends every open image to its next
  * source immediately instead of waiting out its own timeout (upstream recompa's
- * `ArtHosts`, ported). Only touched from the UI thread at runtime.
+ * `ArtHosts`, ported — now counting-based: a host is demoted only after
+ * [DEMOTE_AFTER] consecutive failures, and cleared the moment it loads again).
  */
 object CoverHosts {
     private const val RETRY_AFTER_MS = 10 * 60 * 1000L
+
+    /** Two consecutive failures (network error or HTTP4xx/5xx) demote a host. */
+    const val DEMOTE_AFTER = 2
+
     private val failed = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    private val counts = ConcurrentHashMap<String, Int>()
+
+    /** Injectable clock (ms) for deterministic unit tests. */
+    @Volatile
+    var clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+
+    fun clear() {
+        failed.clear()
+        counts.clear()
+    }
 
     fun host(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
 
     fun report(url: String, error: Throwable?) {
-        if (error is coil3.network.HttpException || error !is java.io.IOException) return
-        failed[host(url)] = android.os.SystemClock.elapsedRealtime()
+        // Record real transport failures: IO errors (timeouts, resets, blocked
+        // sockets) and HTTP error responses. Anything else (decode, cancellation)
+        // is not the host's fault.
+        if (error != null && error !is IOException && error !is coil3.network.HttpException) return
+        val h = host(url)
+        val count = (counts[h] ?: 0) + 1
+        counts[h] = count
+        if (count >= DEMOTE_AFTER) {
+            failed[h] = clock()
+            Log.d("CoverArt", "demoting host $h after $count consecutive failures")
+        }
     }
 
     fun reachable(url: String) {
-        failed.remove(host(url))
+        val h = host(url)
+        failed.remove(h)
+        counts.remove(h)
     }
 
-    /** [urls] with unreachable hosts moved to the end. */
+    /** [urls] with unreachable hosts moved to the end (never re-ordered within). */
     fun order(urls: List<String>): List<String> {
         if (urls.size < 2 || failed.isEmpty()) return urls
+        val now = clock()
         val down = urls.filter { url ->
             val at = failed[host(url)] ?: return@filter false
-            android.os.SystemClock.elapsedRealtime() - at < RETRY_AFTER_MS
+            now - at < RETRY_AFTER_MS
         }
         if (down.isEmpty()) return urls
         return urls.filterNot { it in down } + down
@@ -104,6 +144,7 @@ object CoverHosts {
  * The first of [urls] that loads, in order; debug logs every failure so a cover that
  * never arrives can be traced to its URL and error. While none has loaded (or when
  * [urls] is empty) [fallback] draws instead — never a blank grey rectangle.
+ * [alignment] picks the crop anchor (case cards use top-center so faces never chop).
  */
 @Composable
 fun NxeCoverImage(
@@ -111,6 +152,7 @@ fun NxeCoverImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
     fallback: @Composable () -> Unit = {},
 ) {
     val ordered = remember(urls) { CoverHosts.order(urls) }
@@ -125,6 +167,7 @@ fun NxeCoverImage(
                 model = url,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
+                alignment = alignment,
                 onSuccess = { CoverHosts.reachable(url) },
                 onError = {
                     Log.d("NxeCover", "cover failed: $url -> ${it.result.throwable}")
@@ -138,17 +181,13 @@ fun NxeCoverImage(
 }
 
 /**
- * The styled NXE fallback card (OrthoDad38/NXE's offline fallback): the green NXE slot
- * tile under the disc art, with a readable title — shown only when a game genuinely has
- * no artwork that loads.
+ * The graphic-only NXE fallback (OrthoDad38/NXE's offline art): the green NXE slot
+ * tile under the disc — NO title, NO platform text. The tile footer owns the single
+ * title line, so the fallback can never double-print it.
  */
 @Composable
-fun NxeFallbackCover(
-    title: String,
-    platform: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier.background(Color(0xFF2E4A0A))) {
+fun NxeFallbackCover(modifier: Modifier = Modifier) {
+    Box(modifier) {
         androidx.compose.foundation.Image(
             painter = painterResource(R.drawable.nxe_fallback_tile),
             contentDescription = null,
@@ -163,41 +202,5 @@ fun NxeFallbackCover(
                 .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 18.dp),
         )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.78f),
-                    ),
-                ),
-        )
-        Text(
-            text = title,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            lineHeight = 18.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color = Color.Black, blurRadius = 4f)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-        if (platform.isNotBlank()) {
-            Text(
-                text = platform.uppercase(),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 9.sp,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 6.dp),
-            )
-        }
     }
 }

@@ -29,7 +29,13 @@ fun releaseKeystoreFile(): File? {
 
 val releaseKeystore: File? = releaseKeystoreFile()
 
+
 android {
+    testOptions {
+        // CoverArt/CoverHosts unit tests call android.util.Log; the mockable
+        // android.jar returns defaults instead of throwing.
+        unitTests.isReturnDefaultValues = true
+    }
     namespace = "io.github.kalasyan.recompa"
     compileSdk = 35
 

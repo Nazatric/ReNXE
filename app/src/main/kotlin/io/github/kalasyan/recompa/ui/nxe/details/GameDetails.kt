@@ -299,9 +299,9 @@ private fun DetailsCoverColumn(entry: GameEntry, k: Float, manager: InstallManag
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // Graphic-only fallback: Details already renders the title below,
+                    // so the card must never double-print it.
                     io.github.kalasyan.recompa.ui.nxe.NxeFallbackCover(
-                        title = entry.port.game,
-                        platform = entry.platformName,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

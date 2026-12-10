@@ -1,0 +1,24 @@
+<!-- source: logos/pico8.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="8dp"
+    android:viewportWidth="264" android:viewportHeight="44"
+    android:autoMirrored="false">
+    <path android:pathData="M17.572 8.763L26.836 8.763L26.836 17.824L17.572 17.824L17.572 8.763M0.002 44.003L17.446 44.003L17.518 26.358L44 26.368L43.896 0.031L9.102 0.033L-0.02 9.124L0.002 44.003"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M52.963 0.044L87.874 0.044L87.874 8.607L79.262 8.607L79.262 35.178L87.849 35.178L87.849 43.961L52.956 43.961L52.956 35.334L61.835 35.334L61.821 8.351L52.863 8.365L52.963 0.044"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M96.833 9.401L106.235 0.003L131.921 0.003L131.921 8.706L114.502 8.706L114.502 35.273L131.737 35.273L131.737 43.949L97.023 43.949L96.833 9.401"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M158.568 8.77L167.337 8.77L167.337 35.075L158.568 35.075L158.568 8.77M140.872 43.827L175.425 43.827L184.747 34.522L184.747 0.033L150.238 0.033L141.004 9.249L140.872 43.827"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M193.787 17.498L211.308 17.498L211.308 26.295L193.787 26.295L193.787 17.498L193.787 17.498"
+        android:fillColor="#FFFFFFFF"
+    />
+    <path android:pathData="M237.723 8.809L255.594 8.809L255.594 17.635L237.723 17.635L237.723 8.809M237.754 26.321L255.624 26.321L255.624 35.147L237.754 35.147L237.754 26.321M263.98 43.88L263.98 0.003L228.996 0.003L228.996 9.429L220.297 18.11L220.297 43.947L263.98 43.88"
+        android:fillColor="#FFFFFFFF"
+    />
+</vector>

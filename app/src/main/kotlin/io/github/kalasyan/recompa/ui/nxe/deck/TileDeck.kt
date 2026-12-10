@@ -385,12 +385,12 @@ private fun DownloadControls(
     val phase = item.phase
     val icons = when (phase) {
         is InstallPhase.Paused -> listOf(
-            R.drawable.nxe_ctl_play to DeckControl.RESUME,
-            R.drawable.nxe_ctl_stop to DeckControl.CANCEL,
+            R.drawable.ic_ctl_play to DeckControl.RESUME,
+            R.drawable.ic_ctl_stop to DeckControl.CANCEL,
         )
         else -> listOf(
-            R.drawable.nxe_ctl_pause to DeckControl.PAUSE,
-            R.drawable.nxe_ctl_stop to DeckControl.CANCEL,
+            R.drawable.ic_ctl_pause to DeckControl.PAUSE,
+            R.drawable.ic_ctl_stop to DeckControl.CANCEL,
         )
     }
     val totalW = icons.size * btn + (icons.size - 1) * 10f

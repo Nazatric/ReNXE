@@ -280,7 +280,7 @@ private fun CoverFace(entry: GameEntry, k: Float) {
             error = painterResource(R.drawable.ic_tile_placeholder),
             modifier = Modifier
                 .fillMaxSize()
-                .blur(26f * k.dp),
+                .blur((26f * k).dp),
         )
         AsyncImage(
             model = entry.coverUrl,

@@ -1,9 +1,9 @@
 # ReNXE — New Xbox Experience for Android
 
 A native **Kotlin + Jetpack Compose** game launcher that pairs the live native-game-port
-backend of **Recompa** with a faithful **1:1 port of the Nostalgic Xenia Dashboard** —
-the real NXE textures, font and sounds, the reference scene's layout math, and its
-motion language. 120 FPS, fullscreen immersive (status + navigation bars hidden,
+backend of **Recompa** with a faithful **New Xbox Experience** shell — crisp artwork and
+sounds from the NXE reference themes, the reference scene's layout math, and the
+dashboard's motion language. 120 FPS, fullscreen immersive (status + navigation bars hidden,
 cutout-safe), landscape-first console layout with a responsive portrait mode, 100%
 touch-first controls with automatic gamepad support — and strictly **games only**: no
 tools, no emulators, no GPU drivers.
@@ -15,12 +15,12 @@ tools, no emulators, no GPU drivers.
   added upstream appears automatically. The ingestion layer filters out the Tools section,
   GPU drivers, port builders and embedded-emulator entries — only native game ports
   (recompilation, decompilation, source port, game collections) reach the UI.
-- **Authentic NXE shell:** the reference project's green sky + reflective floor
-  (`nxe_bg`), the pegasus-theme-npe channel stack (focus at the bottom of the text
-  stack, `0.39` scale / `0.2` opacity two-segment path) and joecons97's tile deck
-  (`464.3×353.6` tiles, `0.79^step` scale, compound overlap `1 − 0.88^step`,
-  `145×(1−scale)` drop) — every constant lifted from `SampleScene.unity`'s serialized
-  values. Channels: My Games, Game Store (NXE platform/genre folders inside the
+- **Authentic NXE shell:** the pegasus-theme-npe green wallpaper under its
+  curved-horizon floor (`nxe_bg`), the reference channel stack (focus at the bottom of
+  the text stack, `0.39` scale / `0.2` opacity two-segment path) and the reference
+  scene's tile deck (`464.3×353.6` tiles, `0.79^step` scale, compound overlap
+  `1 − 0.88^step`, `145×(1−scale)` drop) — every constant lifted from the serialized
+  scene values. Channels: My Games, Game Store (NXE platform/genre folders inside the
   channel — no chips), Favorites, Downloads & Updates (live progress, Update All,
   pause/resume/cancel), System.
 - **Game Details:** a glossy NXE panel (title scale-Y unfold like the reference
@@ -33,9 +33,10 @@ tools, no emulators, no GPU drivers.
   y-scale, `EaseOutBack` pop-in from `0.8` with the `scaleX 0.5 → 1` unfold, live clock,
   `HUD_open/close` cues, and four tabs: Quick Search, My Games, Active Downloads,
   Settings.
-- **Sound and gamepad:** all fifteen UI cues are the **real** NXE sounds
-  (`Assets/Audio/*.wav` → `res/raw/nxe_*.ogg`, played through a SoundPool) — channel
-  flips, tile glides, BladeSwitch guide moves, HUD open/close, virtual-keyboard ticks.
+- **Sound and gamepad:** all fifteen UI cues are **real dashboard sounds**
+  (pegasus-theme-npe menu cues + dashx360 BladeSwitch/HUD clips, converted to
+  `res/raw/nxe_*.ogg` by `tools/convert_ref_assets.py` and played through a SoundPool) —
+  channel flips, tile glides, guide blade moves, HUD open/close, keyboard ticks.
   Controller glyph prompts plus DPAD navigation switch in automatically the moment a
   physical gamepad sends input — touch users never see a glyph.
 - **Recompa-grade installs:** foreground-service downloads with progress notifications,
@@ -74,12 +75,12 @@ Licensed under **GPL-3.0** (see [`LICENSE`](LICENSE)).
 
 - Backend, catalog pipeline, download/install/wizard engine: forked from
   [kalasyan/recompa](https://github.com/kalasyan/recompa) (GPL-3.0).
-- **Textures, font (`NXD.ttf`) and sounds are ported 1:1** from
-  [joecons97/Nostalgic-Xenia-Dashboard](https://github.com/joecons97/Nostalgic-Xenia-Dashboard)
-  (converted with `tools/convert_nxe_assets.py`), used here with the author's explicit
-  permission as a non-commercial fan project; all original Xbox 360 dashboard rights
-  remain with Microsoft.
-- Channel-stack math, `vpx` scaling rule and NXE composition:
+- NXE background, curved-horizon stage, channel-stack math, `vpx` scaling rule,
+  composition and menu sounds:
   [riquenunes/pegasus-theme-npe](https://github.com/riquenunes/pegasus-theme-npe).
-- Guide chrome, achievement-style toast pill and audio-timing references:
-  [ZivvoZ/dashx360](https://github.com/ZivvoZ/dashx360).
+- Guide orb, blade audio (BladeSwitch, HUD open/close), keyboard cues and
+  achievement-style toast pill:
+  [ZivvoZ/dashx360](https://github.com/ZivvoZ/dashx360) (original project
+  zivvoz/DashX360).
+- All original Xbox 360 dashboard assets, typeface and sounds remain the property of
+  Microsoft; they are reproduced here only as part of a free, open-source fan project.

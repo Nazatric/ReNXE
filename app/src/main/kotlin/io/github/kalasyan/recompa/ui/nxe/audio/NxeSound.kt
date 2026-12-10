@@ -6,21 +6,20 @@ import android.media.SoundPool
 import io.github.kalasyan.recompa.R
 
 /**
- * The dashboard's sound board: every cue is the **real** NXE sound extracted from
- * `joecons97/Nostalgic-Xenia-Dashboard/Assets/Audio` WAV clips, converted to Ogg Vorbis
- * (`tools/convert_nxe_assets.py`) and played through a low-latency SoundPool —
- * no synthetic beeps.
+ * The dashboard's sound board: every cue is a real dashboard sound converted to
+ * Ogg Vorbis (`tools/convert_ref_assets.py`) and played through a low-latency
+ * SoundPool — no synthetic beeps.
  *
- * | cue                | source wav          | used for                          |
- * |--------------------|---------------------|-----------------------------------|
- * | select / back      | select.wav/back.wav | A and B presses, pill taps        |
- * | focus              | focus.wav           | tile focus crossing               |
- * | unfold             | panel-unfold.wav    | deck rebuild (store sub-filter)   |
- * | blade1/2/3         | BladeSwitch_*.wav   | Guide tab moves (random pick)     |
- * | channel_up/down    | snd_channel*.wav   | vertical channel switching        |
- * | panel_left/right   | snd_panel*.wav      | horizontal tile gliding           |
- * | hud_open/close     | HUD_open/close.wav  | Guide open / close                |
- * | vk_focus/select    | vk_*.wav            | Quick Search keyboard focus/enter |
+ * | cue              | source repo + clip                      | used for                       |
+ * |------------------|-----------------------------------------|--------------------------------|
+ * | select / back    | pegasus-theme-npe `select` / `back`     | A and B presses, pill taps     |
+ * | focus            | pegasus-theme-npe `focus`               | tile focus crossing            |
+ * | unfold           | pegasus-theme-npe `panel-unfold`        | deck rebuild (store sub-filter)|
+ * | blade1/2/3       | dashx360 `blade-switch-1/2/3`           | Guide tab moves (random pick)  |
+ * | channel_up/down  | pegasus-theme-npe `channel-up/down`     | vertical channel switching     |
+ * | panel_left/right | pegasus-theme-npe `panel-left/right`    | horizontal tile gliding        |
+ * | hud_open/close   | dashx360 `hud-open` / `hud-close`       | Guide open / close             |
+ * | vk_focus/select  | dashx360 `guide-hover` / `guide-select` | Quick Search keyboard focus/enter |
  */
 object NxeSound {
     @Volatile var enabled: Boolean = true

@@ -694,16 +694,10 @@ private fun OrbButton(modifier: Modifier, k: Float, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painter = painterResource(R.drawable.nxe_sphere_highlight),
+            painter = painterResource(R.drawable.nxe_orb),
             contentDescription = "Guide",
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
-        )
-        Image(
-            painter = painterResource(R.drawable.nxe_logo),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size((44f * k).dp),
         )
     }
 }

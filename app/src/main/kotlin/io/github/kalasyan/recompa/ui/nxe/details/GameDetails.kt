@@ -153,6 +153,7 @@ fun GameDetailsModal(
             DetailsCoverColumn(entry = entry, k = k, manager = manager)
             Spacer(Modifier.width((40f * k).dp))
             DetailsBody(
+                modifier = Modifier.weight(1f),
                 entry = entry,
                 manager = manager,
                 favorite = favorite,
@@ -354,6 +355,7 @@ private fun DetailsCoverColumn(entry: GameEntry, k: Float, manager: InstallManag
  */
 @Composable
 private fun DetailsBody(
+    modifier: Modifier,
     entry: GameEntry,
     manager: InstallManager,
     favorite: Boolean,
@@ -373,8 +375,7 @@ private fun DetailsBody(
     val palette = NxeColors.palette
 
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .fillMaxHeight()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy((10f * k).dp),

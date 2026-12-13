@@ -134,6 +134,20 @@ fun NxeDashboardScreen() {
     LaunchedEffect(Unit) {
         vm.refreshFinished.collect { toast.dismiss() }
     }
+
+    // High-refresh hint: on120 Hz-class panels the carousel glides at the panel
+    // rate — surface it once on capable devices (achievement-style toast).
+    val refreshHz = remember(context) {
+        runCatching {
+            val dm = context.getSystemService(DisplayManager::class.java)
+            dm.displays.firstOrNull()?.refreshRate ?: 0f
+        }.getOrDefault(0f)
+    }
+    LaunchedEffect(refreshHz) {
+        if (refreshHz >= 100f) {
+            toast.show("High refresh", "${refreshHz.roundToInt()} Hz panel")
+        }
+    }
     // Independent focus per channel: zero leakage between lists.
     var channelFocus by remember { mutableStateOf(mapOf<String, Int>()) }
 

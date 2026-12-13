@@ -154,3 +154,47 @@ homemade `ic_pf_*` / `ic_system_*` / `ic_store_*` / `ic_update_all` /
   Storage and About open **opaque 0.82f scrim + solid frosted panels**.
 * Unit tests: `SystemActionsTest` (six actions resolve, guard contains throws,
   cancellation propagates, storage labels total, credits attributed).
+
+---
+
+## Milestone 5 — real Guide, gamepad, final audit
+
+* **Interactive Guide** (`guide/GuideOverlay.kt`): glowing Xbox Orb (72dp,
+  bottom-right) **or Start** opens a real multi-blade Guide — glossy metallic top
+  bar (orb + full non-truncated title + clock + Close ✕) in the OrthoDad38
+  `Blade_grey` silver, symmetric translucent side-blade peeks
+  (`guide-blade-overlay-edge-{left,right}`), slide transitions on tab tap /
+  peek-edge tap / horizontal swipe / LB–RB, concise tabs
+  `Search · Games · Downloads · Settings` (`TextOverflow.Clip`, zero ellipsis)
+  with real `button-tab-focus` styling.
+  - **Search**: live filter across the whole catalog with covers, platform tag
+    and `imePadding()` — never clipped by the keyboard.
+  - **Games**: installed titles, one-tap Play / Details.
+  - **Downloads**: live progress, Pause / Resume / Cancel, Tap to Install,
+    **Update All**.
+  - **Settings**: UI Sounds On/Off, Wallpaper switcher, OLED Horizon, Download
+    Storage, Refresh Catalog, About/Credits.
+  - **100% touch isolation**: a full-screen dimmed scrim consumes every pointer
+    event while the Guide is open *or animating closed* (`if (visible)` guard).
+* **SoundPool cues** wired (15 real `.ogg`s) with an instant mute toggle.
+* **Gamepad**: D-pad / L1 / R1 / A / B / Start through `GamepadBus`; the glyph
+  prompt row appears only after a physical pad is used — **A/B/X/Y glyphs are
+ 100% hidden in touch mode**.
+* **Cover prefetch**: `focus−4 … focus+8` decoded into the warm Coil cache so
+  every swipe lands on a ready bitmap.
+* **120 Hz hint**: panels ≥100 Hz surface a one-shot achievement toast.
+* **Tests**: `NxeContrastTest` (WCAG ≥7:1 sampled from real row colors),
+  `NxeCoverStructureTest` (structure proofs), `SystemActionsTest`,
+  `NxeDeckMathTest`, `GestureArbiterTest`, `DeckChannelsTest`, `CoverArtTest`.
+
+---
+
+## Final audit
+
+| Gate | Result |
+|---|---|
+| Winner + provenance | table above (OrthoDad38 primary; benderthemes/dashx360/pegasus/art-book supplements) |
+| Asset inventory | 61 rasterized console logos · 9 luminance-verified wallpapers with curved floor · 24 chrome/webp tiles · 15 real `.ogg` cues · NXD display font |
+| Unit tests | `:core:test` + `:app:testDebugUnitTest` green (deck math, gestures, channels, covers, WCAG contrast, system guards, cover structure) |
+| Asset integrity gate | logo ink bbox ≥120×45, wallpaper mean ≥20 + floor band, banned assets absent |
+| Signed release | `apksigner verify` ✓, artifact `renxe-release-apk` ≈ 9.3 MB (< 25 MB) |

@@ -61,11 +61,16 @@ jobs:
               echo '```'
               echo "</details>"
             } >> "$GITHUB_STEP_SUMMARY"
-            # One multiline annotation carrying the "What went wrong" block.
-            block=$(awk '/What went wrong/{f=1} f{print} /Try:/{if(f)exit}' build-release.log | head -n 40)
-            if [ -z "$block" ]; then block=$(tail -n 40 build-release.log); fi
-            enc=$(printf '%s' "$block" | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS=""} NR>1{printf "%0A"} {print}')
-            echo "::error::Gradle build failed (exit $status). $enc"
+            # Per-line annotations for every cause-shaped line (Kotlin `e:`,
+            # aapt/resource errors, resolution and task failures), tail-limited.
+            grep -E "e: |error:|Execution failed|Could not |Unresolved|Duplicate|FAILURE|What went wrong|Caused by|BUILD FAILED|FAILED|Exception|> Task" build-release.log \
+              | tail -n 40 | while IFS= read -r line; do echo "::error::$line"; done
+            # And the exact section after the last "What went wrong" marker.
+            block=$(awk '/What went wrong/{n=NR} {lines[NR]=$0} END{for(i=n;i<=n+25 && i<=NR;i++) print lines[i]}' build-release.log)
+            if [ -n "$block" ]; then
+              enc=$(printf '%s' "$block" | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS=""} NR>1{printf "%0A"} {print}')
+              echo "::error::gradle cause: $enc"
+            fi
             exit "$status"
           fi
 

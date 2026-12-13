@@ -74,3 +74,24 @@ There is no local Android SDK. `.github/workflows/build-apk.yml`:
 
 GPL-3.0 (see `LICENSE`). All borrowed assets come from the GPL-3.0 repositories in the
 provenance matrix; their attribution stands with this file.
+
+---
+
+## Milestone 2 — asset pipeline & CI integrity gate
+
+`tools/import_assets.py` converts **only real assets** from the provenance repos into
+`app/src/main/res` (total payload ≈ 1.8 MB):
+
+| Output | Count | Source |
+|---|---|---|
+| `drawable-nodpi/logo_<id>.webp` | 61 | art-book SVGs rasterized by `tools/rasterize_logos.mjs` (sharp/librsvg): white 512×256, ink bbox ≥120×45, soft shadow, hard-fail otherwise |
+| `drawable-nodpi/nxe_wall_1..9.webp` | 9 | OrthoDad38 Theme0/1/2 + defaultbackground, WebP q85 ≤1280×720, **curved floor** (pegasus `stages/0003.png`) composited over every one; raw mean < 20 rejected (Theme2/Wallpaper4) |
+| `drawable-nodpi/nxe_*.webp` chrome | 11 | Blade_grey → silver Guide header, bender Guide edges/rows/tab/separator/slot-glass, dashx360 Xbox orb, game-library & settings tiles |
+| `raw/nxe_*.ogg` | 15 | real PCM cues → Vorbis (bender DHT verified, pegasus, dashx360) |
+
+`tools/verify_assets.py` runs in CI **before the tests** and fails the build when:
+any console logo (`pc`, `wii`, `wiiu`, `saturn`, `xbox360`, `ngpc`, …) has empty ink or
+bbox < 120×45; any wallpaper has mean luminance < 20 or lacks the curved-floor band
+(130–180, spread ≤ 12); any banned asset exists (`nxe_boot*`, `games-blades*`,
+homemade `ic_pf_*` / `ic_system_*` / `ic_store_*` / `ic_update_all` /
+`ic_tile_placeholder`); or required NXE chrome is missing.

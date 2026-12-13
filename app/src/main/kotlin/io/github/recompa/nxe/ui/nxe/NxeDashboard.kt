@@ -94,11 +94,6 @@ fun NxeDashboardScreen() {
     // Keep NxeSound's master switch in sync with the preference.
     LaunchedEffect(soundOn) { NxeSound.enabled = soundOn }
 
-    // Refresh completion drops any toast immediately (spec).
-    LaunchedEffect(Unit) {
-        vm.refreshFinished.collect { toast.dismiss() }
-    }
-
     // Coming back from the launcher / another app: refresh installs + stale catalog.
     LifecycleResumeEffect(manager) {
         manager.refresh()
@@ -114,6 +109,11 @@ fun NxeDashboardScreen() {
     var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
     var systemDialog by remember { mutableStateOf<String?>(null) }
     val toast = rememberToastState()
+
+    // Refresh completion drops any toast immediately (spec).
+    LaunchedEffect(Unit) {
+        vm.refreshFinished.collect { toast.dismiss() }
+    }
     // Independent focus per channel: zero leakage between lists.
     var channelFocus by remember { mutableStateOf(mapOf<String, Int>()) }
 

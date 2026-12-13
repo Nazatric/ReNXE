@@ -95,3 +95,37 @@ bbox < 120×45; any wallpaper has mean luminance < 20 or lacks the curved-floor 
 (130–180, spread ≤ 12); any banned asset exists (`nxe_boot*`, `games-blades*`,
 homemade `ic_pf_*` / `ic_system_*` / `ic_store_*` / `ic_update_all` /
 `ic_tile_placeholder`); or required NXE chrome is missing.
+
+---
+
+## Milestone 3 — NXE 3D shell, touch engine & cover art
+
+* **Unified dashboard** (`ui/nxe/`): luminance-verified wallpaper + persistent curved
+  floor full-bleed behind the cutout (foreground HUD carries `nxeCutoutPadding`),
+  pegasus channel text stack, and the `TileDeck` placed by **real layout bounds**
+  (`offset`/`size` — `graphicsLayer` only for alpha/rotation/clip): offset 0 anchors
+  the hero at ~10–14% from the left strictly below the channel rail (positive pixel
+  clearance on 16:9 **and** 20:9), `offset>0` steps right with `0.79^n` scale onto
+  the floor (`zIndex = −offset`), `offset<0` slides off-screen left fading to 0 at
+  −1 (`zIndex = offset − 1`), fractional focus glides by the real rendered width —
+  portrait covers step by their 235.7 card width. **No `.take(100)`**: only the
+  visible window composes, the full ~894-game catalog stays 894.
+* **GestureArbiter** (pure JVM, `GestureArbiterTest`): taps inside touchSlop never
+  move the deck; a deck claim needs `|dx| > touchSlop && |dx| > 1.5·|dy|`; channel
+  switches only on `|dy| > 2.2·|dx| && |dy| > 64dp` — the tested diagonal
+  (`dx=40dp, dy=35dp`) fires nothing; per-channel focus state never leaks.
+* **Cover engine** (`CoverArt.kt`): one shared OkHttp — 64 total / **16 per host**,
+  connect 2.5s / read 3.5s / call 4.5s, keep-alive pool — Coil memory cache **35%**
+  of RAM + **250 MB** disk cache (`cover_art_cache`), `Size(600×900)` INEXACT
+  RGB_565 decode, eager **1.2s HEAD probe** with persisted `CoverHosts`
+  demotion/recovery (2 failures → demote, 30 min TTL), full ordered chain
+  SteamGridDB → IGDB → icon → hero → screenshot with `//…`→`https://…`
+  normalization (`CoverArtTest`: ≥95% of a real 466-port catalog resolves,
+  defect titles resolve, engine constants enforced).
+* **Boot**: no splash — spinner over the wallpaper during the first installed-apps
+  scan, then a clean fade-in; channel tap/rail + pager + store breadcrumb
+  `← All Platforms · [Group]` (index 0 = first real game).
+* **System channel tiles** carry live state (Audio / Download Storage / OLED
+  Horizon / Wallpaper / Refresh Catalog / About) — dialogs land in Milestone 4.
+* Unit tests: `NxeDeckMathTest`, `GestureArbiterTest`, `DeckChannelsTest`,
+  `CoverArtTest` (real published-catalog fixture).

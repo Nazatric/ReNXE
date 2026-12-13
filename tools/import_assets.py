@@ -81,6 +81,32 @@ CHROME_MAP = [
      "nxe_system.webp", "copy"),
     ("dashx360/Assets/Misc/SignIn/xbox-orb.png",
      "nxe_orb.webp", "orb"),
+    # Real NXE media glyphs for the download row (OrthoDad38 recovered HUD skin).
+    ("orthodad38_nxe/$flash_dash.xex/13538816/ico_32x_Play.png",
+     "ic_ctl_play.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13538816/ico_32x_pause.png",
+     "ic_ctl_pause.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13538816/ico_32x_stop.png",
+     "ic_ctl_stop.webp", "copy"),
+    # System channel glyphs (real console dashboard icons).
+    ("orthodad38_nxe/$flash_dash.xex/13457280/ico_32x_sound.png",
+     "nxe_sys_audio.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13538816/ico_32x_MU.png",
+     "nxe_sys_storage.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13457280/ico_32x_aspect.png",
+     "nxe_sys_display.webp", "copy"),
+    ("benderthemes/bundle/assets/x360-nxe/themes.png",
+     "nxe_themes.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13538816/ico_32x_check.png",
+     "nxe_sys_refresh.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/13457280/ico_32x_info.png",
+     "nxe_sys_about.webp", "copy"),
+    ("orthodad38_nxe/mediasite/ico_32x_ActiveDownloads.png",
+     "nxe_update.webp", "copy"),
+    ("orthodad38_nxe/$flash_dash.xex/9238400/icon_disc.png",
+     "nxe_fallback_disc.webp", "copy"),
+    ("benderthemes/bundle/assets/x360-nxe-dash/slot-blankgreen.jpg",
+     "nxe_fallback_tile.webp", "copy"),
 ]
 
 
@@ -171,8 +197,18 @@ def chrome(refs: str, out_dir: str) -> None:
     header.save(os.path.join(out_dir, "nxe_header_silver.webp"), "WEBP", quality=90, method=6)
     print(f"chrome: nxe_header_silver.webp from Blade_grey {grey.size}")
 
+    def resolve(rel: str) -> str:
+        """`orthodad38_nxe/<source>` entries map through the asset manifest."""
+        if rel.startswith("orthodad38_nxe/"):
+            source = rel.split("/", 1)[1]
+            fname = by_source.get(source)
+            if not fname:
+                die(f"chrome not in OrthoDad38 manifest: {source}")
+            return os.path.join(ortho, "assets/nxe", fname)
+        return os.path.join(refs, rel)
+
     for rel, dst, mode in CHROME_MAP:
-        path = os.path.join(refs, rel)
+        path = resolve(rel)
         if not os.path.exists(path):
             die(f"missing chrome source: {path}")
         im = Image.open(path)
@@ -226,6 +262,16 @@ def main() -> None:
     wallpapers(args.refs, nodpi)
     chrome(args.refs, nodpi)
     sounds(args.refs, raw)
+
+    # The real NXE display font (joecons97/Nostalgic-Xenia-Dashboard, MIT-ish
+    # open-source grant in its README) -> res/font/nxd.ttf.
+    font_src = os.path.join(args.refs, "xenia/Assets/Resources/NXD.ttf")
+    if not os.path.exists(font_src):
+        die(f"missing NXD font: {font_src}")
+    font_dir = os.path.join(args.res, "font")
+    os.makedirs(font_dir, exist_ok=True)
+    shutil.copyfile(font_src, os.path.join(font_dir, "nxd.ttf"))
+    print("font: nxd.ttf from Nostalgic-Xenia-Dashboard")
     print("import_assets: done")
 
 

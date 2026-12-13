@@ -24,6 +24,57 @@ class UserPrefs(private val context: Context) {
     /** Where downloads go unless a port has its own choice. */
     val downloadStorage: StateFlow<StorageChoice> = _downloadStorage.asStateFlow()
 
+    private val _oledHorizon = MutableStateFlow(prefs.getBoolean(OLED_HORIZON, false))
+
+    /** Off-by-default pitch-black stage; the authentic green NXE look boots by default. */
+    val oledHorizon: StateFlow<Boolean> = _oledHorizon.asStateFlow()
+
+    fun setOledHorizon(enabled: Boolean) {
+        prefs.edit().putBoolean(OLED_HORIZON, enabled).apply()
+        _oledHorizon.value = enabled
+    }
+
+    private val _soundEnabled = MutableStateFlow(prefs.getBoolean(SOUND_ENABLED, true))
+
+    /** NXE dashboard/UI cues on or off (real .ogg sounds, never notifications). */
+    val soundEnabled: StateFlow<Boolean> = _soundEnabled.asStateFlow()
+
+    fun setSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(SOUND_ENABLED, enabled).apply()
+        _soundEnabled.value = enabled
+    }
+
+    private val _wallpaperIndex = MutableStateFlow(prefs.getInt(WALLPAPER_INDEX, 0).coerceIn(0, 8))
+
+    /** Which of the nine luminance-verified NXE skies is on stage. */
+    val wallpaperIndex: StateFlow<Int> = _wallpaperIndex.asStateFlow()
+
+    fun setWallpaperIndex(index: Int) {
+        val value = index.coerceIn(0, 8)
+        prefs.edit().putInt(WALLPAPER_INDEX, value).apply()
+        _wallpaperIndex.value = value
+    }
+
+    private val _playedAt = MutableStateFlow(readPlayedAt())
+
+    /** port id -> epoch ms of the last launch, for My Games' play ordering. */
+    val playedAt: StateFlow<Map<String, Long>> = _playedAt.asStateFlow()
+
+    fun markPlayed(portId: String) {
+        val updated = _playedAt.value + (portId to System.currentTimeMillis())
+        prefs.edit()
+            .putStringSet(PLAYED_AT, updated.map { (id, at) -> "$id=$at" }.toSet())
+            .apply()
+        _playedAt.value = updated
+    }
+
+    private fun readPlayedAt(): Map<String, Long> =
+        prefs.getStringSet(PLAYED_AT, emptySet()).orEmpty().mapNotNull { entry ->
+            val id = entry.substringBeforeLast('=', "")
+            val at = entry.substringAfterLast('=').toLongOrNull()
+            if (id.isNotEmpty() && at != null) id to at else null
+        }.toMap()
+
     private val _portStorage = MutableStateFlow(readPortStorage())
 
     /** Ports the user set to download somewhere else than [downloadStorage], from their page. */
@@ -103,6 +154,19 @@ class UserPrefs(private val context: Context) {
         edit.apply()
     }
 
+    /** Demoted cover hosts (host -> demotion epoch ms), restored across launches. */
+    var coverHosts: Map<String, Long>
+        get() = prefs.getStringSet(COVER_HOSTS, emptySet()).orEmpty().mapNotNull { entry ->
+            val host = entry.substringBeforeLast('=', "")
+            val at = entry.substringAfterLast('=').toLongOrNull()
+            if (host.isNotEmpty() && at != null) host to at else null
+        }.toMap()
+        set(value) {
+            prefs.edit()
+                .putStringSet(COVER_HOSTS, value.map { (host, at) -> "$host=$at" }.toSet())
+                .apply()
+        }
+
     /** Signature changes already notified, as `port@repo@tag`, so each is told once. */
     fun signatureNotificationKeys(): Set<String> = prefs.getStringSet(SIG_NOTIFIED, emptySet()).orEmpty()
 
@@ -124,5 +188,10 @@ class UserPrefs(private val context: Context) {
         const val SIG_NOTIFIED = "signature_notified"
         const val LAST_CATALOG_CHECK = "last_catalog_check"
         const val CATALOG_ETAG = "catalog_etag"
+        const val OLED_HORIZON = "oled_horizon"
+        const val SOUND_ENABLED = "sound_enabled"
+        const val WALLPAPER_INDEX = "wallpaper_index"
+        const val PLAYED_AT = "played_at"
+        const val COVER_HOSTS = "cover_hosts"
     }
 }

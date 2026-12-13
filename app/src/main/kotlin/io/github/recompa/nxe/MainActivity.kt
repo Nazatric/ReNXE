@@ -61,23 +61,10 @@ class MainActivity : ComponentActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
 
         setContent {
-            // Subtle boot fade-in while the first installed-apps scan runs — never a
-            // premature "No installed games yet" flash.
-            val alpha by animateFloatAsState(
-                targetValue = 1f,
-                animationSpec = tween(400),
-                label = "bootFade",
-            )
-            LaunchedEffect(Unit) { delay(450) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ComposeColor(0xFF0A0D14))
-                    .graphicsLayer(alpha = alpha),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = ComposeColor(0xFF8CC63F))
-            }
+            // Boot directly into the live NXE dashboard — no fake splash, no
+            // avatar screen. The dashboard fades itself in over the loading
+            // spinner while the first installed-apps scan runs.
+            io.github.recompa.nxe.ui.nxe.NxeDashboardScreen()
         }
     }
 }

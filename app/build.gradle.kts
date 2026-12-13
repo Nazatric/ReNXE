@@ -6,6 +6,9 @@ plugins {
 }
 
 android {
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     namespace = "io.github.recompa.nxe"
     compileSdk = 35
 

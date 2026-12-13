@@ -101,11 +101,11 @@ fun TileFace(
         ) {
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
-                is DeckItem.Folder -> IconFace(
-                    icon = item.iconRes ?: R.drawable.logo_ports,
-                    label = item.label,
-                    k = innerK,
-                )
+                is DeckItem.Folder -> if (item.iconRes != null) {
+                    IconFace(icon = item.iconRes, label = item.label, k = innerK)
+                } else {
+                    LabelFace(label = item.label, k = innerK)
+                }
                 is DeckItem.Update -> CoverFace(item.update.entry, innerK)
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
                 is DeckItem.Setting -> IconFace(item.iconRes, item.label, innerK)
@@ -263,9 +263,11 @@ fun TileFace(
         ) {
             when (item) {
                 is DeckItem.Game -> CoverFace(item.entry, innerK)
-                is DeckItem.Folder -> IconFace(
-                    item.iconRes ?: R.drawable.logo_ports, item.label, innerK,
-                )
+                is DeckItem.Folder -> if (item.iconRes != null) {
+                    IconFace(item.iconRes, item.label, innerK)
+                } else {
+                    LabelFace(item.label, innerK)
+                }
                 is DeckItem.Update -> CoverFace(item.update.entry, innerK)
                 is DeckItem.Download -> CoverFace(item.entry, innerK)
                 is DeckItem.Setting -> IconFace(item.iconRes, item.label, innerK)
@@ -364,4 +366,40 @@ private fun IconFace(icon: Int, label: String, k: Float) {
                 .height((NxeLayout.TILE_H * k * 0.46f).dp),
         )
 }
+}
+
+
+/** Genre row: the same steel glass panel without a glyph — label-forward, never a
+ *  repeated price-tag icon (the Platforms | Genres toggle's rows). */
+@Composable
+private fun LabelFace(label: String, k: Float) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF3A454F), Color(0xFF161B21))),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.42f to Color.White.copy(alpha = 0.04f),
+                    1f to Color.Transparent,
+                ),
+            ),
+        )
+        Text(
+            text = label,
+            color = Color.White,
+            fontFamily = NxeFont,
+            fontSize = (34f * k).sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = (26f * k).dp)
+                .offset(y = (-24f * k).dp),
+        )
+    }
 }

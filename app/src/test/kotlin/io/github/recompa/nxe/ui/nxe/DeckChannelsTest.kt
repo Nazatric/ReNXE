@@ -9,6 +9,7 @@ import io.github.recompa.nxe.ui.nxe.deck.clampDeckFocus
 import io.github.recompa.nxe.ui.nxe.deck.deckKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,6 +137,27 @@ class DeckChannelsTest {
         // A stale filter on another channel must NOT produce the group text.
         assertEquals("All games are up to date.", emptyHint(3, nesGroup))
         assertEquals("Pin games to Favorites from their details page.", emptyHint(2, nesGroup))
+    }
+
+    // -------------------------------------------------- Platforms | Genres
+
+    @Test
+    fun genresViewListsOneLabelRowPerGenreBehindTheToggle() {
+        // The header toggle switches the deck to the Genres list: one Folder per
+        // genre with its live count, no games, no price-tag glyph.
+        val genres = deckItemsFor(1, data, StoreFilter("genre:list", platform = null, genre = null), emptyMap())
+        val folders = genres.filterIsInstance<DeckItem.Folder>()
+        assertEquals(listOf("genre:action"), folders.map { it.id })
+        assertEquals("Action", folders.first().label)
+        assertEquals("3 games", folders.first().sub)
+        assertNull(folders.first().iconRes)
+        assertTrue(genres.none { it is DeckItem.Game })
+
+        // Picking a genre drills into its games through the same filter path.
+        val picked = deckItemsFor(
+            1, data, StoreFilter("genre:action", platform = null, genre = "action"), emptyMap(),
+        )
+        assertEquals(listOf("a", "b", "c"), ids(picked))
     }
 
     // ------------------------------------------------------------- focus

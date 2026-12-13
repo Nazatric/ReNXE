@@ -57,6 +57,17 @@ internal fun deckItemsFor(
                     )
                 }
             folders
+        } else if (storeFilter.id == "genre:list") {
+            // The Genres half of the header toggle: one row per genre with its
+            // live count — no price-tag glyphs, no repeated wordmark tiles.
+            data.genreCounts.map { (genre, count) ->
+                DeckItem.Folder(
+                    id = "genre:$genre",
+                    label = genre.replaceFirstChar { it.uppercase() },
+                    sub = "$count games",
+                    iconRes = null,
+                )
+            }
         } else {
             // No synthetic "back" tile: index 0 is the first real game of the group.
             // "All Games" maps the FULL catalog directly — no filter, no cap of any

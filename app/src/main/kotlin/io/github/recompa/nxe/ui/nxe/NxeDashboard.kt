@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -234,8 +235,11 @@ fun NxeDashboardScreen() {
                 val crumb = if (channel == 1 && sf != null) {
                     when {
                         sf.id == "store:all" -> "← All Platforms · All Games"
+                        sf.id == "genre:list" -> "← All Platforms · Genres"
                         sf.platform != null ->
                             "← All Platforms · ${data.platformNames[sf.platform] ?: sf.platform}"
+                        sf.genre != null ->
+                            "← Genres · ${sf.genre.replaceFirstChar { it.uppercase() }}"
                         else -> "← All Platforms"
                     }
                 } else {
@@ -270,6 +274,42 @@ fun NxeDashboardScreen() {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+
+                // ------------------------------------- Platforms | Genres toggle
+                // Unobtrusive NXE header switch (spec): Platforms = All Games +
+                // console logos; Genres = one label row per genre. Never fifteen
+                // price-tag tiles in the carousel.
+                if (channel == 1 && (sf == null || sf.id == "genre:list")) {
+                    val genresActive = sf?.id == "genre:list"
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .nxeCutoutPadding()
+                            .offset(x = (-48f * k).dp, y = (16f * k).dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.25f),
+                                        Color.Black.copy(alpha = 0.55f),
+                                    ),
+                                ),
+                                RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = (10f * k).dp, vertical = (7f * k).dp),
+                    ) {
+                        Row {
+                            StoreSeg(label = "Platforms", active = !genresActive, k = k) {
+                                NxeSound.play("blade_switch")
+                                storeFilter = null
+                            }
+                            Box(Modifier.width((14f * k).dp))
+                            StoreSeg(label = "Genres", active = genresActive, k = k) {
+                                NxeSound.play("blade_switch")
+                                storeFilter = StoreFilter("genre:list", platform = null, genre = null)
+                            }
+                        }
                     }
                 }
 
@@ -679,6 +719,35 @@ fun NxeDashboardScreen() {
             }
         }
     }
+}
+
+/** One half of the Platforms | Genres header switch: a concise NXE text pill. */
+@Composable
+private fun StoreSeg(label: String, active: Boolean, k: Float, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (active) Color.White else Color.White.copy(alpha = 0.55f),
+        fontFamily = NxeFont,
+        fontSize = (19f * k).sp,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+        style = androidx.compose.ui.text.TextStyle(
+            shadow = if (active) {
+                androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    offset = androidx.compose.ui.geometry.Offset(1f, 2f),
+                    blurRadius = 4f,
+                )
+            } else {
+                null
+            },
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = (14f * k).dp, vertical = (4f * k).dp),
+    )
 }
 
 /** Catalog failure overlay with a real retry. */

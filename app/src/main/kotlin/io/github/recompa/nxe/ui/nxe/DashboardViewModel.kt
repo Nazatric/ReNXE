@@ -102,6 +102,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val favorites: StateFlow<Set<String>> = prefs.favorites
     val oledHorizon: StateFlow<Boolean> = prefs.oledHorizon
     val soundEnabled: StateFlow<Boolean> = prefs.soundEnabled
+    val wallpaperIndex: StateFlow<Int> = prefs.wallpaperIndex
     val playedAt: StateFlow<Map<String, Long>> = prefs.playedAt
 
     private var index: CatalogIndex? = null

@@ -1,6 +1,6 @@
 package io.github.recompa.nxe.ui.nxe
 
-import io.github.kalasyan.recompa.core.install.InstallPhase
+import io.github.kalasyan.recompa.install.InstallPhase
 import io.github.recompa.nxe.BuildConfig
 import io.github.recompa.nxe.ui.nxe.deck.DeckItem
 import io.github.kalasyan.recompa.data.StorageChoice

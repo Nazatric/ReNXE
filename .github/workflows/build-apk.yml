@@ -47,7 +47,19 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee build-release.log || status=$?
+          # Maven Central intermittently answers 429 on this runner IP; retry ONLY
+          # dependency-resolution flakes (real test/build failures never retry).
+          for attempt in 1 2 3; do
+            status=0
+            ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee build-release.log || status=$?
+            if [ "$status" -eq 0 ]; then break; fi
+            if grep -qE "status code 429|Could not resolve|Could not find org\.|Could not GET" build-release.log; then
+              echo "::warning::dependency fetch flake (attempt $attempt) — retrying in 30s"
+              sleep 30
+              continue
+            fi
+            break
+          done
           if [ "$status" -ne 0 ]; then
             set +e
             {

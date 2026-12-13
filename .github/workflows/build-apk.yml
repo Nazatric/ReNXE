@@ -63,8 +63,10 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             # Per-line annotations for every cause-shaped line (Kotlin `e:`,
             # aapt/resource errors, resolution and task failures), tail-limited.
-            grep -E "e: |error:|Execution failed|Could not |Unresolved|Duplicate|FAILURE|What went wrong|Caused by|BUILD FAILED|FAILED|Exception|> Task" build-release.log \
-              | tail -n 40 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E "^e: |error:|Execution failed|Could not |Unresolved|Duplicate|FAILURE|What went wrong|Caused by|BUILD FAILED|FAILED$| FAILED|tests completed|<failure" build-release.log \
+              | tail -n 60 | while IFS= read -r line; do echo "::error::$line"; done
+            find . -name "TEST-*.xml" -print0 2>/dev/null | xargs -0 grep -h "<failure\|<error" 2>/dev/null \
+              | head -n 40 | while IFS= read -r line; do echo "::error::TEST $line"; done
             # And the exact section after the last "What went wrong" marker.
             block=$(awk '/What went wrong/{n=NR} {lines[NR]=$0} END{for(i=n;i<=n+25 && i<=NR;i++) print lines[i]}' build-release.log)
             if [ -n "$block" ]; then

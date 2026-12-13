@@ -1,0 +1,13 @@
+*.jks
+*.keystore
+!app/debug.keystore
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+node_modules/
+captures/
+.externalNativeBuild/
+.cxx/

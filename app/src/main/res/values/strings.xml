@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">ReNXE</string>
+
+    <!-- Foreground download service (fork of kalasyan/recompa install pipeline). -->
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_more">and %1$d more</string>
+    <string name="phase_awaiting_user">Confirm the installation in the system dialog.</string>
+    <string name="phase_downloading">Downloading…</string>
+    <string name="phase_verifying">Checking the APK…</string>
+    <string name="phase_installing">Installing…</string>
+    <string name="phase_paused">Paused</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Pending-install confirmation notification. -->
+    <string name="confirm_channel">Pending installs</string>
+    <string name="confirm_notification_title">%1$s is ready to install</string>
+    <string name="confirm_notification_text">Tap to confirm the installation.</string>
+
+    <!-- "App updated" notification (Android closes the app while updating it). -->
+    <string name="updates_channel">Updates</string>
+    <string name="update_done">ReNXE was updated to %1$s</string>
+    <string name="update_done_text">Tap to open it.</string>
+</resources>

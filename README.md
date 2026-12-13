@@ -1,1 +1,76 @@
 # ReNXE
+
+A native Android Xbox 360 NXE launcher for [Recompa](https://github.com/kalasyan/recompa)'s
+native-port catalog: live sync of every game port, SHA-256 verified installs with rollback,
+and an authentic Xbox 360 NXE console experience — built 100% from real console assets.
+
+- `applicationId`: `io.github.recompa.nxe` (installs cleanly beside official Recompa)
+- Landscape-locked, edge-to-edge, cutout-safe console display
+- Every build, test, asset check and release signature runs in GitHub Actions
+
+---
+
+## Phase 0 — UI repository evaluation
+
+All five candidate UI repositories were cloned and audited head-to-head on four criteria:
+authentic NXE visuals, a real *working* Guide (not a static image), Game Details quality,
+and real Xbox 360 audio cues.
+
+| Candidate | NXE visuals | Interactive Guide | Details / modals | Audio | Verdict |
+|---|---|---|---|---|---|
+| **OrthoDad38/NXE** | **679 recovered NXE 2.0.7371.0 assets** with a provenance manifest (9 Theme wallpapers, layered backgrounds, `Aura_Horizon`, `Blade_grey`/`Blade_dark`, `TabOn/Off`, A/B/X/Y glyphs, `BackgroundPanel`, system icons) | Guide *chrome* present (`flash_huduiskin` blade/tab/panel skins + `snd_panel*` cues) but no guide code | launcher-grade | 7 real XMA→WAV cues + dashboard music | **WINNER — primary source of truth** |
+| Kaal31/benderthemes | curated `x360-nxe-dash` (31 files: `aura-horizon`, `slot-glass`, legends) + full `x360-blades-original` guide kit | **yes** — `BladesGuide.tsx` with edge polygons + slide animation | plugin panels | **707 files** (450 WAV + 257 OGG, "DHT Verified MC360 Blades") | supplement: real Guide chrome + verified sounds |
+| ZivvoZ/dashx360 | `Assets/Blades/MC360` (20 chrome pieces), `StatePngs` (static screenshots — banned as menus), `xbox-orb.png` | **yes** — WPF `BladesGuideWindow` + controller input + toast model | Metro tiles | 38 WAV (blade-open/switch, guide open/close) | supplement: Guide mechanics + toast/orb reference |
+| riquenunes/pegasus-theme-npe | curved reflective floor stages (`stages/0003.png`), 4 wallpapers, `convectionui.ttf` | no | **best dedicated `DetailsPage.qml`** | 8 WAV cues | supplement: floor stage + typography |
+| joecons97/Nostalgic-Xenia-Dashboard | Unity project, 49 images | partial | partial | 15 | not selected (least complete) |
+
+**Winner: `OrthoDad38/NXE`.** It is the console's own recovered asset set — nothing else is
+more authentic — and it covers the shell wholesale (sky, chrome, icons, glyphs, sounds).
+Where it genuinely lacks a piece, the exact supplement below is used, never a homemade one.
+
+### Asset provenance matrix
+
+| Repo (license) | Asset | Use in ReNXE |
+|---|---|---|
+| OrthoDad38/NXE (GPL-3.0) | `assets/nxe/manifest.json` → Theme0/1/2 wallpapers, `Aura_Horizon`, `Blade_grey`, `TabOn/Off`, `BackgroundPanel`, A/B/X/Y, `icon_*`, `snd_*` WAV cues | dashboard sky, Guide top bar/tabs, system icons, sound cues |
+| riquenunes/pegasus-theme-npe (GPL-3.0) | `assets/images/stages/0003.png` (curved reflective floor), `assets/audio/*.wav`, `convectionui.ttf` | persistent floor over every wallpaper, UI sounds, display font |
+| Kaal31/benderthemes (GPL-3.0) | `bundle/assets/x360-blades-original/guide-*` (panel, edges, button focus, separator), `x360-nxe-dash/slot-glass`, `bundle/sounds/*` | real Guide chrome/rows, cover-card glass, verified audio library |
+| ZivvoZ/dashx360 (see repo) | `Assets/Misc/SignIn/xbox-orb.png`, blade-switch/guide sounds, Guide window architecture | Guide orb, blade flip mechanics, toast behavior |
+| anthonycaccese/art-book-next-es-de (GPL-3.0) | `_inc/systems/logos/*.svg` (61 platform logos) | Game Store platform tiles (rasterized to white 512×256 WebP) |
+| fabricecaruso/es-theme-carbon (GPL-3.0) | `art/logos/*.svg` | fallback platform logos |
+| kalasyan/recompa (GPL-3.0) | `:core`, `data/`, `install/`, SAF `AssetFiles`, `ArtHosts` | the entire native-port backend |
+
+Zero invented chrome: every texture, icon, glyph, sound and logo ships from the table above.
+
+---
+
+## Fork hygiene (from kalasyan/recompa)
+
+- **Games-only at ingestion** (`CatalogRepository.parse`): only native game ports
+  (`recompilation` / `decompilation` / `source_port`, collections included) enter the app —
+  emulators, port builders, the Tools section and GPU drivers are dropped before the UI ever
+  sees them. Live sync still applies: new ports appear with zero app updates.
+- **Removed**: upstream self-updater (`AppUpdater`, `UpdateCheckWorker`, version pings),
+  anonymous telemetry (`FeedbackClient`, `VoteStore`, `ReportsStore`, version stats,
+  download counting), legacy layout switchers, Home launcher (`activity-alias` + prefs),
+  dual-screen activity, upstream deep links.
+- **Preserved**: `:core` (unmodified,29 test files), live catalog sync with ETag caching,
+  SHA-256 verification, `PackageInstaller` installs with held-version rollback,
+  the SAF Game Files engine (`assets/AssetFiles`), foreground download service.
+
+## Build & signing (CI only)
+
+There is no local Android SDK. `.github/workflows/build-apk.yml`:
+
+1. decodes `ANDROID_KEYSTORE_BASE64` into `${{ runner.temp }}/release.jks`
+   (`printf '%s' … | tr -d '\r\n' | base64 --decode`), passing the path to Gradle as
+   `RELEASE_KEYSTORE` with `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` as env;
+2. runs `./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease` (+ debug APK);
+3. verifies with `apksigner verify --print-certs` and enforces the signed
+   `renxe-release-apk` artifact **under 25 MB** (wallpapers stay WebP q85 ≤1280×720);
+4. always removes the decoded keystore. Secrets are never logged.
+
+## License
+
+GPL-3.0 (see `LICENSE`). All borrowed assets come from the GPL-3.0 repositories in the
+provenance matrix; their attribution stands with this file.

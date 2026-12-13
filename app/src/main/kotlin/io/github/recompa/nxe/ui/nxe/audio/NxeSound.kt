@@ -65,6 +65,11 @@ object NxeSound {
         p.play(id, 0.55f, 0.55f, 1, 0, 1f)
     }
 
+    /** Guide tab moves use the real dashx360 blade-switch cue. */
+    fun playBladeSwitch() {
+        play("blade_switch")
+    }
+
     private val RAWS: List<Pair<String, Int>> = listOf(
         "select" to R.raw.nxe_select,
         "confirm" to R.raw.nxe_confirm,

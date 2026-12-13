@@ -49,12 +49,24 @@ jobs:
           status=0
           ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee build-release.log || status=$?
           if [ "$status" -ne 0 ]; then
-            grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|tests completed|Duplicate|Unresolved|e: file" build-release.log \
-              | head -n 150 | while IFS= read -r line; do echo "::error::$line"; done
-            find . -name "TEST-*.xml" -print0 2>/dev/null | xargs -0 grep -h "<failure\|<error" 2>/dev/null \
-              | head -n 60 | while IFS= read -r line; do echo "::error::TEST $line"; done
-            tail -n 60 build-release.log | while IFS= read -r line; do echo "::notice::tail $line"; done
-            exit $status
+            set +e
+            {
+              echo "## Gradle failure (exit $status)"
+              echo '```'
+              awk '/What went wrong|FAILURE|e: |error:|Execution failed|Could not|FAILED/{f=1} f{print}' build-release.log | head -n 80
+              echo '```'
+              echo "<details><summary>Last 60 log lines</summary>"
+              echo '```'
+              tail -n 60 build-release.log
+              echo '```'
+              echo "</details>"
+            } >> "$GITHUB_STEP_SUMMARY"
+            # One multiline annotation carrying the "What went wrong" block.
+            block=$(awk '/What went wrong/{f=1} f{print} /Try:/{if(f)exit}' build-release.log | head -n 40)
+            if [ -z "$block" ]; then block=$(tail -n 40 build-release.log); fi
+            enc=$(printf '%s' "$block" | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS=""} NR>1{printf "%0A"} {print}')
+            echo "::error::Gradle build failed (exit $status). $enc"
+            exit "$status"
           fi
 
       - name: Debug APK

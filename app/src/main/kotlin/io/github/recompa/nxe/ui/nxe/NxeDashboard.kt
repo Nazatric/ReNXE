@@ -25,11 +25,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.abs
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import android.hardware.display.DisplayManager
+import kotlin.math.roundToInt
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +54,12 @@ import io.github.recompa.nxe.R
 import io.github.recompa.nxe.RecompaApplication
 import io.github.recompa.nxe.ui.nxe.audio.NxeSound
 import io.github.recompa.nxe.ui.nxe.deck.DeckControl
+import io.github.recompa.nxe.ui.nxe.deck.TileDeckController
+import io.github.recompa.nxe.ui.nxe.guide.GuideOverlay
+import io.github.recompa.nxe.ui.nxe.guide.GuideTab
+import io.github.recompa.nxe.ui.nxe.gamepad.GamepadBus
+import io.github.recompa.nxe.ui.nxe.gamepad.GamepadHintRow
+import io.github.recompa.nxe.ui.nxe.gamepad.PadHint
 import io.github.recompa.nxe.ui.nxe.details.GameDetailsModal
 import io.github.recompa.nxe.ui.nxe.system.NxeAboutDialog
 import io.github.recompa.nxe.ui.nxe.system.NxeStorageDialog
@@ -108,6 +125,9 @@ fun NxeDashboardScreen() {
     var storeFilter by remember { mutableStateOf<StoreFilter?>(null) }
     var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
     var systemDialog by remember { mutableStateOf<String?>(null) }
+    var guideOpen by remember { mutableStateOf(false) }
+    var guideTab by remember { mutableIntStateOf(1) } // default tab: Games
+    val deckController = remember { TileDeckController() }
     val toast = rememberToastState()
 
     // Refresh completion drops any toast immediately (spec).
@@ -254,6 +274,7 @@ fun NxeDashboardScreen() {
                 )
 
                 // ------------------------------------------------------ tile deck
+                val prefetchContext = LocalContext.current
                 fun openDeckItem(item: DeckItem) {
                     when (item) {
                         is DeckItem.Game -> {
@@ -312,7 +333,10 @@ fun NxeDashboardScreen() {
                                 SystemAction.Refresh -> guardSystemAction(
                                     "Refresh Catalog",
                                     { name -> toast.show("$name failed", "Nothing was changed") },
-                                ) { vm.refresh() }
+                                ) {
+                                    toast.show("Refreshing catalog", "Checking Recompa for updates")
+                                    vm.refresh()
+                                }
                                 SystemAction.Storage, SystemAction.About ->
                                     systemDialog = item.id
                                 null -> Unit
@@ -350,8 +374,27 @@ fun NxeDashboardScreen() {
                         deckFocus = index
                         channelFocus = channelFocus + (channelKey to index)
                     },
+                    controller = deckController,
+                    gesturesEnabled = selectedGame == null && systemDialog == null && !guideOpen,
                     initialFocus = channelFocus[channelKey] ?: 0,
                 )
+
+                // Proactive cover prefetch: the EIGHT covers ahead of the focus and
+                // the FOUR behind decode into Coil's cache before the swipe lands.
+                LaunchedEffect(deckItems, deckFocus) {
+                    if (deckItems.isEmpty()) return@LaunchedEffect
+                    val at = deckFocus.coerceIn(0, deckItems.lastIndex)
+                    for (i in (at - 4)..(at + 8)) {
+                        val item = deckItems.getOrNull(i) ?: continue
+                        val chain = when (item) {
+                            is DeckItem.Game -> item.entry.coverUrls
+                            is DeckItem.Update -> item.update.entry.coverUrls
+                            is DeckItem.Download -> item.entry.coverUrls
+                            else -> continue
+                        }
+                        if (chain.isNotEmpty()) prefetchCovers(prefetchContext, chain)
+                    }
+                }
 
                 // Empty-channel hint — an NXE spinner state already passed above,
                 // so here the channel-specific copy shows.
@@ -416,17 +459,210 @@ fun NxeDashboardScreen() {
                 }
             }
 
+            // ------------------------------------------------------------- guide
+            // Right-edge leftward sweep opens the Guide (the deck keeps every
+            // other horizontal drag).
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width((26f * k).dp)
+                    .fillMaxHeight()
+                    .pointerInput(guideOpen, selectedGame, systemDialog) {
+                        if (guideOpen || selectedGame != null || systemDialog != null) {
+                            return@pointerInput
+                        }
+                        val edgePx = 48f * density.density
+                        var startX = 0f
+                        var claimed = false
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: continue
+                                when {
+                                    change.changedToDown() && !change.isConsumed -> {
+                                        startX = change.position.x
+                                        claimed = startX >= size.width - edgePx
+                                    }
+                                    claimed && change.pressed -> {
+                                        val dx = change.position.x - startX
+                                        val dy = change.position.y -
+                                            change.previousPosition.y
+                                        if (dx < -48f * density.density && abs(dy) < abs(dx)) {
+                                            guideOpen = true
+                                            change.consume()
+                                            claimed = false
+                                        } else if (
+                                            dx > 8f * density.density || abs(dy) > 1.6f * abs(dx)
+                                        ) {
+                                            claimed = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+            )
+
+            // The glowing Xbox Orb (bottom-right, 52dp+): one tap opens the Guide.
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .nxeCutoutPadding()
+                    .offset(x = (-40f * k).dp, y = (-56f * k).dp)
+                    .size((72f * k).dp)
+                    .zIndex(70f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        NxeSound.play("select")
+                        guideOpen = true
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(io.github.recompa.nxe.R.drawable.nxe_orb),
+                    contentDescription = "Guide",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            GuideOverlay(
+                open = guideOpen,
+                k = k,
+                data = data,
+                phases = phases,
+                portLabel = { id -> manager.label(id) },
+                soundOn = soundOn,
+                oled = oled,
+                wallpaper = wallpaperIndex,
+                onWallpaper = {
+                    guardSystemAction("Wallpaper", { name ->
+                        toast.show("$name failed", "Nothing was changed")
+                    }) {
+                        val next = (wallpaperIndex + 1) % WALLPAPER_COUNT
+                        vm.setWallpaperIndex(next)
+                        toast.show("Wallpaper", "${next + 1} of $WALLPAPER_COUNT")
+                    }
+                },
+                onSystem = { which ->
+                    guideOpen = false
+                    systemDialog = which
+                },
+                onDeckControl = { portId, control ->
+                    when (control) {
+                        DeckControl.PAUSE -> manager.pause(portId)
+                        DeckControl.RESUME -> manager.resume(portId)
+                        DeckControl.CANCEL -> manager.cancelDownload(portId)
+                    }
+                },
+                onUpdateAll = {
+                    guardSystemAction("Update All", { name ->
+                        toast.show("$name failed", "Nothing was changed")
+                    }) {
+                        manager.updateAll(data.updates.map { it.entry.port })
+                        toast.show("Updating all", "${data.updates.size} games")
+                    }
+                },
+                tab = guideTab,
+                onTabChange = { guideTab = it },
+                onToggleSound = {
+                    guardSystemAction("Audio", { name ->
+                        toast.show("$name failed", "Nothing was changed")
+                    }) { vm.setSoundEnabled(!soundOn) }
+                },
+                onToggleOled = {
+                    guardSystemAction("OLED Horizon", { name ->
+                        toast.show("$name failed", "Nothing was changed")
+                    }) { vm.setOledHorizon(!oled) }
+                },
+                onRefresh = {
+                    guardSystemAction("Refresh Catalog", { name ->
+                        toast.show("$name failed", "Nothing was changed")
+                    }) {
+                        toast.show("Refreshing catalog", "Checking Recompa for updates")
+                        vm.refresh()
+                    }
+                },
+                onOpenGame = { entry ->
+                    guideOpen = false
+                    selectedGame = entry
+                },
+                onClose = { guideOpen = false },
+            )
+
+            // Gamepad glyph prompts (hidden in touch mode until a pad is used).
+            val gamepadActive by GamepadBus.active
+            if (gamepadActive) {
+                GamepadHintRow(
+                    hints = listOf(
+                        PadHint("A", "Select"),
+                        PadHint("B", "Back"),
+                        PadHint("X", "Pin"),
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .nxeCutoutPadding()
+                        .offset(x = (NxeLayout.ACTIONS_INSET * k).dp, y = (-46f * k).dp)
+                        .zIndex(75f),
+                )
+            }
+
             // Achievement-style toast: above every overlay.
             NxeToastHost(state = toast, scale = k, modifier = Modifier.zIndex(96f))
         }
     }
 
-    // System back closes the topmost layer (drill-down first).
-    BackHandler(enabled = selectedGame != null || systemDialog != null || storeFilter != null) {
-        when {
-            selectedGame != null -> selectedGame = null
-            systemDialog != null -> systemDialog = null
-            storeFilter != null -> storeFilter = null
+    // System back / B closes the topmost layer (Guide first, then details,
+    // dialogs, and finally the store drill-down).
+    fun goBack() = when {
+        guideOpen -> guideOpen = false
+        selectedGame != null -> selectedGame = null
+        systemDialog != null -> systemDialog = null
+        storeFilter != null -> storeFilter = null
+        channel != 0 -> {
+            NxeSound.play("channel_down")
+            channel = 0
+        }
+        else -> Unit
+    }
+    BackHandler(
+        enabled = guideOpen || selectedGame != null || systemDialog != null || storeFilter != null,
+    ) { goBack() }
+
+    // Gamepad: D-pad/L1/R1/A/B/Start route through one handler; glyph prompts
+    // appear only after a physical pad button (GamepadBus.active), so touch mode
+    // never shows A/B/X/Y letters.
+    LaunchedEffect(Unit) {
+        GamepadBus.handler = { keyCode, repeat ->
+            when {
+                GamepadBus.isDpadLeft(keyCode) && !repeat -> {
+                    deckController.nudgeBy(-1); true
+                }
+                GamepadBus.isDpadRight(keyCode) && !repeat -> {
+                    deckController.nudgeBy(1); true
+                }
+                GamepadBus.isDpadUp(keyCode) && !repeat -> {
+                    val next = (channel + 1) % CHANNEL_TITLES.size
+                    NxeSound.play("channel_up"); channel = next; storeFilter = null; true
+                }
+                GamepadBus.isDpadDown(keyCode) && !repeat -> {
+                    val prev = (channel - 1 + CHANNEL_TITLES.size) % CHANNEL_TITLES.size
+                    NxeSound.play("channel_down"); channel = prev; storeFilter = null; true
+                }
+                keyCode == GamepadBus.BUTTON_START && !repeat -> {
+                    guideOpen = !guideOpen; true
+                }
+                keyCode == GamepadBus.BUTTON_L1 && guideOpen && !repeat -> {
+                    guideTab = (guideTab - 1).coerceAtLeast(0); true
+                }
+                keyCode == GamepadBus.BUTTON_R1 && guideOpen && !repeat -> {
+                    guideTab = (guideTab + 1).coerceAtMost(GuideTab.entries.lastIndex); true
+                }
+                keyCode == GamepadBus.BUTTON_B && !repeat -> {
+                    goBack(); true
+                }
+                else -> false
+            }
         }
     }
 }

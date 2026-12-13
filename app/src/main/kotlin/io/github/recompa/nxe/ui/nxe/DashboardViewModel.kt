@@ -120,6 +120,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setSoundEnabled(enabled: Boolean) = prefs.setSoundEnabled(enabled)
 
+    fun setWallpaperIndex(index: Int) = prefs.setWallpaperIndex(index)
+
     fun markPlayed(portId: String) = prefs.markPlayed(portId)
 
     fun refresh() {

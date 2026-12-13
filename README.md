@@ -129,3 +129,28 @@ homemade `ic_pf_*` / `ic_system_*` / `ic_store_*` / `ic_update_all` /
   Horizon / Wallpaper / Refresh Catalog / About) — dialogs land in Milestone 4.
 * Unit tests: `NxeDeckMathTest`, `GestureArbiterTest`, `DeckChannelsTest`,
   `CoverArtTest` (real published-catalog fixture).
+
+---
+
+## Milestone 4 — Details, downloads, toasts & System dialogs
+
+* **Full-screen Game Details** (`details/GameDetails.kt`): full-bleed blurred cover
+  (or verified sky) behind a **55–65% dark-emerald/charcoal scrim** (never pitch
+  black) with radial vignette; uncropped glossy 2:3 cover + reflection + platform /
+  port / version badges; large NXE-font title, `← Back`, glossy action rows ≥48dp —
+  primary `Play`/`Install`/`Update` in **#FFFFFF bold on #4F8A08→#6FA815** with drop
+  shadow, secondary rows **#FFFFFF title + #C8D4DE subtitle on dark frosted bars**
+  (#222B35), body 15sp/22sp/#E8EEF2; held-version **rollback picker** + live
+  phase (pause/resume/cancel/confirm) inside the primary button.
+* **SAF Game Files wizard** (`details/DetailsFiles.kt`): 100% dark-frosted —
+  `#161E26` cards, `#FFFFFF` filenames, `#8CE000` badges, `#B8C7D4` instructions.
+* **Live downloads**: deck `Download` tiles with pause/resume/cancel controls,
+  `Update All` guarded action, Tap-to-Install from Details, progress in-tile.
+* **Achievement-style toasts** (`toast/NxeToast.kt`): bottom pills, 2.5s, dropped
+  immediately when a refresh completes.
+* **System channel** (`system/SystemSettings.kt`): six tiles → Audio / OLED
+  Horizon / Wallpaper / Refresh Catalog run inside `guardSystemAction` (failures
+  toast, never crash; `CancellationException` rethrows) with toasts; Download
+  Storage and About open **opaque 0.82f scrim + solid frosted panels**.
+* Unit tests: `SystemActionsTest` (six actions resolve, guard contains throws,
+  cancellation propagates, storage labels total, credits attributed).

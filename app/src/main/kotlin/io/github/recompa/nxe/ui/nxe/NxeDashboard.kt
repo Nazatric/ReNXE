@@ -3,6 +3,7 @@ package io.github.recompa.nxe.ui.nxe
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +42,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.recompa.nxe.R
 import io.github.recompa.nxe.RecompaApplication
 import io.github.recompa.nxe.ui.nxe.audio.NxeSound
+import io.github.recompa.nxe.ui.nxe.deck.DeckControl
+import io.github.recompa.nxe.ui.nxe.details.GameDetailsModal
+import io.github.recompa.nxe.ui.nxe.system.NxeAboutDialog
+import io.github.recompa.nxe.ui.nxe.system.NxeStorageDialog
+import io.github.recompa.nxe.ui.nxe.system.SystemAction
+import io.github.recompa.nxe.ui.nxe.system.guardSystemAction
+import io.github.recompa.nxe.ui.nxe.toast.NxeToastHost
+import io.github.recompa.nxe.ui.nxe.toast.rememberToastState
+import io.github.kalasyan.recompa.data.StorageChoice
 import io.github.recompa.nxe.ui.nxe.channels.ChannelStack
 import io.github.recompa.nxe.ui.nxe.channels.channelSwipe
 import io.github.recompa.nxe.ui.nxe.deck.DeckItem
@@ -84,6 +94,11 @@ fun NxeDashboardScreen() {
     // Keep NxeSound's master switch in sync with the preference.
     LaunchedEffect(soundOn) { NxeSound.enabled = soundOn }
 
+    // Refresh completion drops any toast immediately (spec).
+    LaunchedEffect(Unit) {
+        vm.refreshFinished.collect { toast.dismiss() }
+    }
+
     // Coming back from the launcher / another app: refresh installs + stale catalog.
     LifecycleResumeEffect(manager) {
         manager.refresh()
@@ -96,6 +111,9 @@ fun NxeDashboardScreen() {
     val bootAlpha = remember { Animatable(0f) }
     var channel by remember { mutableIntStateOf(0) }
     var storeFilter by remember { mutableStateOf<StoreFilter?>(null) }
+    var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
+    var systemDialog by remember { mutableStateOf<String?>(null) }
+    val toast = rememberToastState()
     // Independent focus per channel: zero leakage between lists.
     var channelFocus by remember { mutableStateOf(mapOf<String, Int>()) }
 
@@ -236,6 +254,74 @@ fun NxeDashboardScreen() {
                 )
 
                 // ------------------------------------------------------ tile deck
+                fun openDeckItem(item: DeckItem) {
+                    when (item) {
+                        is DeckItem.Game -> {
+                            NxeSound.play("select")
+                            selectedGame = item.entry
+                        }
+                        is DeckItem.Update -> {
+                            NxeSound.play("select")
+                            selectedGame = item.update.entry
+                        }
+                        is DeckItem.Download -> {
+                            NxeSound.play("select")
+                            selectedGame = item.entry
+                        }
+                        is DeckItem.Folder -> when {
+                            item.id == "store:all" || item.id.startsWith("platform:") -> {
+                                storeFilter = if (item.id == "store:all") {
+                                    StoreFilter("store:all", platform = null, genre = null)
+                                } else {
+                                    StoreFilter(
+                                        item.id,
+                                        platform = item.id.removePrefix("platform:"),
+                                        genre = null,
+                                    )
+                                }
+                                NxeSound.play("panel_unfold")
+                            }
+                            item.id == "update_all" -> guardSystemAction(
+                                "Update All",
+                                { name -> toast.show("$name failed", "Nothing was changed") },
+                            ) {
+                                manager.updateAll(data.updates.map { it.entry.port })
+                                toast.show("Updating all", "${data.updates.size} games")
+                            }
+                            else -> NxeSound.play("select")
+                        }
+                        is DeckItem.Setting -> {
+                            NxeSound.play("select")
+                            when (SystemAction.resolve(item.id)) {
+                                SystemAction.Audio -> guardSystemAction(
+                                    "Audio",
+                                    { name -> toast.show("$name failed", "Nothing was changed") },
+                                ) { vm.setSoundEnabled(!soundOn) }
+                                SystemAction.Display -> guardSystemAction(
+                                    "OLED Horizon",
+                                    { name -> toast.show("$name failed", "Nothing was changed") },
+                                ) { vm.setOledHorizon(!oled) }
+                                SystemAction.Wallpaper -> guardSystemAction(
+                                    "Wallpaper",
+                                    { name -> toast.show("$name failed", "Nothing was changed") },
+                                ) {
+                                    val next = (wallpaperIndex + 1) % WALLPAPER_COUNT
+                                    vm.setWallpaperIndex(next)
+                                    toast.show("Wallpaper", "${next + 1} of $WALLPAPER_COUNT")
+                                }
+                                SystemAction.Refresh -> guardSystemAction(
+                                    "Refresh Catalog",
+                                    { name -> toast.show("$name failed", "Nothing was changed") },
+                                ) { vm.refresh() }
+                                SystemAction.Storage, SystemAction.About ->
+                                    systemDialog = item.id
+                                null -> Unit
+                            }
+                        }
+                        is DeckItem.Empty -> Unit
+                    }
+                }
+
                 val deckItems = deckItemsFor(
                     channel = channel,
                     data = data,
@@ -252,20 +338,12 @@ fun NxeDashboardScreen() {
                     items = deckItems,
                     k = k,
                     deckId = channelKey,
-                    onOpen = { item ->
-                        when (item) {
-                            is DeckItem.Folder -> {
-                                // Drill into All Games / a platform group / updates.
-                                storeFilter = if (item.id == "store:all") {
-                                    StoreFilter("store:all", platform = null, genre = null)
-                                } else if (item.id.startsWith("platform:")) {
-                                    StoreFilter(item.id, platform = item.id.removePrefix("platform:"), genre = null)
-                                } else {
-                                    storeFilter // update_all: M4 wires the action
-                                }
-                                NxeSound.play("panel_unfold")
-                            }
-                            else -> NxeSound.play("select")
+                    onOpen = { item -> openDeckItem(item) },
+                    onControl = { item, control ->
+                        when (control) {
+                            DeckControl.PAUSE -> manager.pause(item.portId)
+                            DeckControl.RESUME -> manager.resume(item.portId)
+                            DeckControl.CANCEL -> manager.cancelDownload(item.portId)
                         }
                     },
                     onFocusChange = { index ->
@@ -307,6 +385,48 @@ fun NxeDashboardScreen() {
                         .offset(x = (NxeLayout.PAGER_LEFT * k).dp, y = (-NxeLayout.PAGER_BOTTOM * k).dp),
                 )
             }
+
+            // ---------------------------------------------------------- overlays
+            selectedGame?.let { entry ->
+                val favorite = data.favorites.any { it.port.id == entry.port.id }
+                GameDetailsModal(
+                    entry = entry,
+                    favorite = favorite,
+                    k = k,
+                    toast = toast,
+                    onFavorite = { vm.toggleFavorite(entry.port.id) },
+                    onClose = { selectedGame = null },
+                )
+            }
+            // Focused System dialogs: only when user input is actually needed.
+            systemDialog?.let { which ->
+                when (which) {
+                    "storage" -> NxeStorageDialog(
+                        k = k,
+                        current = prefs.downloadStorage.collectAsStateWithLifecycle().value,
+                        onSelect = { choice ->
+                            guardSystemAction("Download Storage", { name ->
+                                toast.show("$name failed", "Nothing was changed")
+                            }) { prefs.setDownloadStorage(choice) }
+                            systemDialog = null
+                        },
+                        onClose = { systemDialog = null },
+                    )
+                    else -> NxeAboutDialog(k = k, onClose = { systemDialog = null })
+                }
+            }
+
+            // Achievement-style toast: above every overlay.
+            NxeToastHost(state = toast, scale = k, modifier = Modifier.zIndex(96f))
+        }
+    }
+
+    // System back closes the topmost layer (drill-down first).
+    BackHandler(enabled = selectedGame != null || systemDialog != null || storeFilter != null) {
+        when {
+            selectedGame != null -> selectedGame = null
+            systemDialog != null -> systemDialog = null
+            storeFilter != null -> storeFilter = null
         }
     }
 }
